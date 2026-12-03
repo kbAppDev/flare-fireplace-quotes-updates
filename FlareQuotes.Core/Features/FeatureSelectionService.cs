@@ -8,7 +8,11 @@ public sealed class FeatureSelectionService : IFeatureSelectionService
 {
     public IReadOnlyList<FeatureOption> GetAvailableOptions(FireplaceType type)
     {
-        return FeatureCatalog.All.Where(x => x.AppliesTo.Contains(type) || type == FireplaceType.Unknown).ToList();
+        return FeatureCatalog.All.Where(option => option.AppliesTo.Contains(type) || type == FireplaceType.Unknown)
+            .Select(option => type == FireplaceType.Large && option.Key == "reflective_black_sides"
+                ? option with { DisplayName = "Reflective Side Panels" }
+                : option)
+            .ToList();
     }
 
     public IReadOnlyList<FeatureOption> DetectFromText(string rawText, FireplaceType type)

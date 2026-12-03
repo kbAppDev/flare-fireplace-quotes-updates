@@ -1,3 +1,17 @@
+# 1.71.1
+
+- Applies the bundled 2027 MSRP book to new quotes and re-quotes as soon as the update is installed. An explicitly chosen pricing workbook remains active, and saved price snapshots retain their original amounts.
+- Adds RGB LEDs to the Large fireplace feature selector alongside Summer Kit. Front Facing, Left Corner and Right Corner models also offer Reflective Side Panels, priced for the selected style and glass height.
+
+# 1.71.0
+
+- Adds the January 2027 Indoor, Outdoor, Large and Parts MSRP catalog. Automatic pricing switches from 2026 to 2027 on January 1 at midnight Central. An explicitly selected custom workbook remains active. If the book changes between preview and draft, the app generates a fresh preview for review.
+- Reconciles 1,506 priced rows across the four product tables. The companion spreadsheet agrees on all 15 Four-Sided fireplace prices. Six Four-Sided glass options are $1 higher in Excel. The app uses the approved customer-facing Indoor MSRP amounts. Four-Sided requests continue through manual review. Both Outdoor price-book editions show MSRP by design.
+- Identifies the active price book on Review and each fireplace’s quote PDF. A pricing failure now appears beside Generate Preview and identifies the affected fireplace and selection when available.
+- Saves the original quote number, pricing edition, line prices, quantities, discounts and totals in local encrypted history after a successful draft. Recall and preview to compare original and current amounts. Older history entries indicate that their original amounts were never recorded.
+- Uses verified SKU pricing for sized stone-ball packs and Free Flow louvers, including paired See Through and Room Definer air intakes. A missing 2027 price blocks output.
+- Directs Four-Sided requests to manual pricing and blocks discontinued Commercial orders before either can be quoted as a residential Front Facing fireplace.
+
 # 1.70.8
 
 - Completes the Traditional 42/46 Summit and Bonfire option list with Offset Light Stone, Free Flow Heat Release Louver, Air Intake Louver, Passive Heat Flex, Active Heat Flex, and the analog wall timer.

@@ -3,6 +3,7 @@ using FlareQuotes.App.Services;
 using FlareQuotes.App.ViewModels;
 using FlareQuotes.Core.Email;
 using FlareQuotes.Core.Models;
+using FlareQuotes.Core.Paths;
 using FlareQuotes.Core.Services;
 using Xunit;
 
@@ -284,6 +285,25 @@ public sealed class SpecLinkDeletionTests
         Assert.DoesNotContain(fixture.ViewModel.SpecLinks, link => link.Status == "manual");
     }
 
+    [Fact]
+    public async Task EarlierCatalogPreviewIsRepricedAt2027BeforeDraftAndKeepsReviewedLinks()
+    {
+        using var fixture = new Fixture();
+        AddFireplace(fixture.ViewModel, "Living Room");
+        await fixture.ViewModel.NextToSpecLinksCommand.ExecuteAsync(null);
+        fixture.SeedPricedSnapshot(Path.Combine(AppContext.BaseDirectory, "LocalData", "pricing.xlsx"));
+        fixture.ViewModel.RemoveSpecLinkCommand.Execute(Assert.Single(fixture.ViewModel.SelectedUrlVerificationRows));
+        AddManualUrl(fixture.ViewModel);
+
+        await fixture.ViewModel.CreateDraftCommand.ExecuteAsync(null);
+
+        Assert.Empty(fixture.Gmail.Drafts);
+        Assert.Equal(2027, PricingCatalog.BundledYear(fixture.Prices.LastPricingPath));
+        Assert.Equal(QuoteWorkflowStage.PdfPreview, fixture.ViewModel.WorkflowStage);
+        Assert.Contains("Review the updated PDF", fixture.ViewModel.StatusMessage, StringComparison.Ordinal);
+        Assert.Equal(ManualUrl, Assert.Single(fixture.ViewModel.SpecLinks).Url);
+    }
+
     private static void AddFireplace(MainViewModel viewModel, string location)
     {
         viewModel.Model = "Front Facing";
@@ -329,7 +349,7 @@ public sealed class SpecLinkDeletionTests
             return _scratchPhoto;
         }
 
-        public void SeedPricedSnapshot()
+        public void SeedPricedSnapshot(string? pricingPath = null)
         {
             var request = Prices.LastResolvedRequest!;
             var priced = new PricedQuoteResult
@@ -349,6 +369,7 @@ public sealed class SpecLinkDeletionTests
             File.WriteAllText(_scratchPdf, "%PDF-1.4\n% fake test attachment\n");
             SetPrivateField("_lastRequest", request);
             SetPrivateField("_lastPricedQuote", priced);
+            SetPrivateField("_lastPricedWorkbookPath", pricingPath ?? PricingCatalog.Resolve());
             ViewModel.GeneratedPdfPath = _scratchPdf;
         }
 
@@ -373,6 +394,7 @@ public sealed class SpecLinkDeletionTests
 
     private sealed class TrackingPriceBookService(bool includeResolvedLinks) : IPriceBookService
     {
+        public string LastPricingPath { get; private set; } = string.Empty;
         public int ResolveCallCount { get; private set; }
         public QuoteRequest? LastResolvedRequest { get; private set; }
         public IReadOnlyList<ResourceLinkSet> LastResolvedSets { get; private set; } = [];
@@ -387,8 +409,11 @@ public sealed class SpecLinkDeletionTests
             CancellationToken cancellationToken = default) => Task.FromResult(new PriceBookMatch());
 
         public Task<PricedQuoteResult> BuildPricedQuoteAsync(QuoteRequest request, string pricingPath,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new PricedQuoteResult { Request = request, Success = true });
+            CancellationToken cancellationToken = default)
+        {
+            LastPricingPath = pricingPath;
+            return Task.FromResult(new PricedQuoteResult { Request = request, Success = true });
+        }
 
         public Task<IReadOnlyList<ResourceLinkSet>> ResolveResourceLinksAsync(QuoteRequest request,
             string pricingPath, CancellationToken cancellationToken = default)
@@ -470,7 +495,7 @@ public sealed class SpecLinkDeletionTests
 
     private sealed class MemorySettingsService : ISettingsService
     {
-        private AppSettings _settings = new() { PricingFile = "test-pricing.xlsx", UseGmailSignature = false };
+        private AppSettings _settings = new() { UseGmailSignature = false };
         public Task<AppSettings> LoadAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(_settings);
         public Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)

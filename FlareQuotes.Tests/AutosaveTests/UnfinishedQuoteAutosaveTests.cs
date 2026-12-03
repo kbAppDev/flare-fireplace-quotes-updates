@@ -18,6 +18,38 @@ public sealed class UnfinishedQuoteAutosaveTests
     private const string CustomUrl = "https://flarefireplaces.com/autosave-custom.pdf";
 
     [Fact]
+    public async Task RecalledPriceBaselineSurvivesUnfinishedRecoveryAndClearsForNextProject()
+    {
+        using var fixture = new Fixture();
+        var first = fixture.CreateViewModel();
+        AddFireplace(first, "Great Room");
+        var snapshot = new MainViewModel.LastQuoteSnapshot
+        {
+            Prices = new QuotePriceSnapshot
+            {
+                QuoteNumber = "Q-ORIGINAL",
+                QuoteDate = "12/1/2026",
+                Catalog = "2026 MSRP",
+                TotalMsrp = 900m,
+                TotalAfterDiscount = 900m,
+                Lines = [new("DVFF60R", "Great Room", "Fireplace", string.Empty, "Fireplace", 1, 900m)]
+            }
+        };
+        InvokePrivate(first, "EnrichRecallSnapshot", snapshot);
+        first.RecallQuoteCommand.Execute(snapshot);
+        await first.FlushAutosaveAsync();
+        Assert.DoesNotContain("Q-ORIGINAL", File.ReadAllText(fixture.StatePath));
+        var restored = fixture.CreateViewModel();
+        await restored.NextToPreviewCommand.ExecuteAsync(null);
+        Assert.Contains("Q-ORIGINAL", restored.RecallPriceSummary);
+        Assert.Contains("up $100", restored.RecallPriceSummary);
+        restored.ClearCommand.Execute(null);
+        AddFireplace(restored, "New Project");
+        await restored.NextToPreviewCommand.ExecuteAsync(null);
+        Assert.False(restored.HasRecallPriceSummary);
+    }
+
+    [Fact]
     public async Task RecoveryRestoresCustomerFireplacesAndReviewedUrlsWithoutReusingPdf()
     {
         using var fixture = new Fixture();

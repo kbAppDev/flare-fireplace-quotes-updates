@@ -61,6 +61,23 @@ public sealed partial class MainViewModel : ObservableObject
     private string _manualPhotoAttachmentPath = string.Empty;
     private QuoteRequest? _lastRequest;
     private PricedQuoteResult? _lastPricedQuote;
+    private string _lastPricedWorkbookPath = string.Empty;
+    private string _previewProblem = string.Empty;
+
+    public string ActivePriceBookLabel => PricingCatalog.Label(PricingCatalog.Resolve(_settings.PricingFile));
+    public string PreviewProblem
+    {
+        get => _previewProblem;
+        private set
+        {
+            if (SetProperty(ref _previewProblem, value))
+            {
+                OnPropertyChanged(nameof(HasPreviewProblem));
+                OnPropertyChanged(nameof(ReadinessText));
+            }
+        }
+    }
+    public bool HasPreviewProblem => !string.IsNullOrEmpty(PreviewProblem);
     private LastQuoteSnapshot? _lastCompletedQuoteSnapshot;
     private bool _canRecallLastQuote;
     private string _manualUrlToolName = string.Empty;
@@ -84,8 +101,6 @@ public sealed partial class MainViewModel : ObservableObject
         _draftWorkflowService = draftWorkflowService;
         _logger = logger;
         _settings = _settingsService.LoadAsync().GetAwaiter().GetResult();
-        if (string.IsNullOrWhiteSpace(_settings.PricingFile))
-            _settings.PricingFile = DefaultPricingPath();
 
         CleanOldTemporaryQuotePdfs();
 
@@ -291,10 +306,14 @@ public sealed partial class MainViewModel : ObservableObject
             var decodedGlassHeight = string.Empty;
             var decodedTraditionalModel = false;
 
-            if (LooksLikeCompleteFireplaceCode(finalModel))
+            var catalogModel = FireplaceModelClassifier.NormalizeCatalogModel(finalModel);
+            if (catalogModel is "FFPASS" or "STPASS")
+                finalModel = catalogModel;
+            if (LooksLikeCompleteFireplaceCode(catalogModel))
             {
-                var decoded = _parser.Parse($"Model: {finalModel}");
-                finalModel = FirstNonBlank(decoded.Model, finalModel);
+                var decoded = _parser.Parse($"Model: {catalogModel}");
+                if (catalogModel == finalModel)
+                    finalModel = FirstNonBlank(decoded.Model, finalModel);
                 decodedSize = decoded.Size;
                 decodedGlassHeight = decoded.GlassHeight;
                 decodedTraditionalModel = !string.IsNullOrWhiteSpace(decoded.Model) &&
@@ -920,6 +939,7 @@ public sealed partial class MainViewModel : ObservableObject
             InvalidatePricedSnapshot();
         OnPropertyChanged(nameof(LeadTimeDropdownButtonText));
         OnPropertyChanged(nameof(RecallQuoteHistoryLimit));
+        OnPropertyChanged(nameof(ActivePriceBookLabel));
     }
 
     private async Task AutoFillAsync()
@@ -934,7 +954,7 @@ public sealed partial class MainViewModel : ObservableObject
         Postal = await ResolveProjectAddressForQuoteAsync(parsed.Postal, RawRequest);
         InstallDate = parsed.InstallDate;
 
-        if (IsDiscontinuedCommercialModel(RawRequest) || IsDiscontinuedCommercialModel(parsed.Model))
+        if (IsDiscontinuedCommercialModel(parsed.Model))
         {
             Model = Size = GlassHeight = FireplaceLocation = string.Empty;
             LeadTime = "3-5 Business Days";
@@ -947,7 +967,8 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        Model = FirstNonBlank(ExtractIndoorOutdoorSeeThroughModelCode(RawRequest), parsed.Model);
+        Model = !string.IsNullOrWhiteSpace(parsed.Model) && FireplaceModelClassifier.PricingIssue(parsed.Model).Length > 0
+            ? parsed.Model : FirstNonBlank(ExtractIndoorOutdoorSeeThroughModelCode(RawRequest), parsed.Model);
         Size = parsed.Size;
         GlassHeight =
             FirstNonBlank(NormalizeGlassHeightAlias(parsed.GlassHeight), ExtractGlassHeightFromModelCode(parsed.Model),
@@ -970,7 +991,8 @@ public sealed partial class MainViewModel : ObservableObject
                 ClassicMediaChoice = ClassicMediaOptions.FirstOrDefault(x => x.Key == media.Key);
         }
         var selectionCount = SelectedFeatures.Count + SelectedPremiumMedia.Count + (ClassicMediaChoice is null ? 0 : 1);
-        StatusMessage = selectionCount == 0 ? "Auto-fill complete. Manual selections remain available."
+        StatusMessage = ModelPricingIssue is { Length: > 0 } issue ? issue
+                        : selectionCount == 0 ? "Auto-fill complete. Manual selections remain available."
                                             : $"Auto-fill complete. Auto-selected {selectionCount} selection(s).";
         UpdateStatusCards();
     }
@@ -1028,6 +1050,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void Clear()
     {
+        SetRecallBaseline(null);
         _useCompletedQuoteForMessages = false;
         EndFireplaceEdit();
         RawRequest = ProjectName = ClientName = Email = Phone = Postal = InstallDate = Model = Size = GlassHeight =
@@ -1068,6 +1091,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         try
         {
+            PreviewProblem = string.Empty;
             StatusMessage = "Pricing quote and generating PDF...";
             ApplySettings(await _settingsService.LoadAsync());
             if (!CanContinueQuoteWorkflow())
@@ -1086,7 +1110,8 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             }
 
-            var priced = await _priceBookService.BuildPricedQuoteAsync(request, PricingPath());
+            var pricingPath = PricingCatalog.Resolve(_settings.PricingFile);
+            var priced = await _priceBookService.BuildPricedQuoteAsync(request, pricingPath);
             if (QuoteChangedDuringPreview(quoteRevision))
                 return;
             if (!priced.Success)
@@ -1099,9 +1124,11 @@ public sealed partial class MainViewModel : ObservableObject
                 StatusMessage = string.IsNullOrWhiteSpace(priced.Message)
                                     ? "Quote preview was blocked because one or more selected items could not be priced."
                                     : priced.Message;
+                PreviewProblem = StatusMessage.Trim();
                 return;
             }
 
+            priced.PriceBookLabel = PricingCatalog.Label(pricingPath);
             request.Tag = priced;
             var pdfPath = CreateFreshQuotePdfPath(request, priced);
             await _quotePdfService.BuildQuotePdfAsync(request, pdfPath);
@@ -1109,9 +1136,11 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             _lastRequest = request;
             _lastPricedQuote = priced;
+            _lastPricedWorkbookPath = pricingPath;
             GeneratedPdfPath = string.Empty;
             GeneratedPdfPath = pdfPath;
             BuildQuotePreviewRows(priced);
+            CompareRecalledPrices(request, priced);
             WorkflowStage = QuoteWorkflowStage.PdfPreview;
             StatusMessage =
                 priced.Success ? $"PDF preview ready for {priced.TotalFireplaceQuantity} fireplace(s)." : priced.Message;
@@ -1119,6 +1148,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             StatusMessage = "Preview failed: " + SafeForUser(ex.Message);
+            PreviewProblem = StatusMessage;
         }
     }
 
@@ -1135,7 +1165,9 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var request = _lastRequest ?? BuildQuoteRequest();
-            var links = await _priceBookService.ResolveResourceLinksAsync(request, PricingPath());
+            var settings = await _settingsService.LoadAsync();
+            var pricingPath = PricingCatalog.Resolve(settings.PricingFile);
+            var links = await _priceBookService.ResolveResourceLinksAsync(request, pricingPath);
             // Clear, recall, or a changed fireplace can invalidate the request while lookup awaits.
             // An old response must never repopulate the new quote or its autosaved recovery state.
             if (reviewGeneration != _specLinkReviewGeneration)
@@ -1267,6 +1299,20 @@ public sealed partial class MainViewModel : ObservableObject
             var currentSettings = await _settingsService.LoadAsync();
             if (QuoteChangedDuringPreview(quoteRevision) || !CanContinueQuoteWorkflow())
                 return;
+
+            var activeWorkbook = PricingCatalog.Resolve(currentSettings.PricingFile);
+            if (!string.Equals(_lastPricedWorkbookPath, activeWorkbook, StringComparison.OrdinalIgnoreCase))
+            {
+                // Preserve reviewed URL edits, but never attach a preview made under the previous price book.
+                _lastRequest = null;
+                _lastPricedQuote = null;
+                GeneratedPdfPath = string.Empty;
+                WorkflowStage = QuoteWorkflowStage.Review;
+                await NextToPreviewAsync();
+                if (_lastPricedQuote?.Success == true)
+                    StatusMessage = "The active price book changed. Review the updated PDF before creating the draft.";
+                return;
+            }
 
             IReadOnlyList<ResourceLinkSet> resourceSets =
                 _specLinksReviewed ? BuildResourceSetsFromEditableSpecLinks() : _lastPricedQuote.ResourceLinks;
@@ -3030,14 +3076,15 @@ public sealed partial class MainViewModel : ObservableObject
     }
     private void AddFireplaceToQuote()
     {
+        var modelIssue = FireplaceModelClassifier.PricingIssue(Model);
+        if (modelIssue.Length > 0)
+        {
+            StatusMessage = modelIssue;
+            return;
+        }
         if (!TryGetCurrentDiscount(out var discountPercent))
         {
             StatusMessage = DiscountValidationMessage;
-            return;
-        }
-        if (IsDiscontinuedCommercialModel(Model))
-        {
-            StatusMessage = "Commercial fireplace models are discontinued and cannot be added to a quote.";
             return;
         }
 
@@ -3211,6 +3258,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (_restoringUnfinishedQuote)
             return;
 
+        PreviewProblem = string.Empty;
         _quoteRevision++;
         ResetSpecLinkReview();
         if (_lastRequest is not null || _lastPricedQuote is not null || !string.IsNullOrWhiteSpace(GeneratedPdfPath))
@@ -3232,10 +3280,23 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasDiscontinuedCommercialSelection =>
         IsDiscontinuedCommercialModel(Model) ||
         Fireplaces.Any(fireplace => IsDiscontinuedCommercialModel(fireplace.Model));
+    private string ModelPricingIssue
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(Model) && FireplaceModelClassifier.PricingIssue(Model) is { Length: > 0 } issue)
+                return issue;
+            return Fireplaces.Select(fireplace => FireplaceModelClassifier.PricingIssue(fireplace.Model))
+                .FirstOrDefault(message => message.Length > 0) ?? string.Empty;
+        }
+    }
     public bool CanGeneratePreview => CanEditQuote && !IsEditingFireplace && !HasPendingNewFireplace && !HasInvalidDiscount &&
-                                      !HasDiscontinuedCommercialSelection &&
+                                      ModelPricingIssue.Length == 0 &&
                                       (Fireplaces.Count > 0 || !string.IsNullOrWhiteSpace(Model));
-    public string ReadinessText => HasInvalidDiscount ? "Correct the fireplace discount to continue"
+    public string ReadinessText => HasPreviewProblem ? "Quote needs attention"
+                                       : ModelPricingIssue == FireplaceModelClassifier.FourSidedPricingMessage ? "Four-Sided fireplaces require manual pricing"
+                                       : ModelPricingIssue == FireplaceModelClassifier.UnknownModelMessage ? "Enter a recognized fireplace model"
+                                       : HasInvalidDiscount ? "Correct the fireplace discount to continue"
                                        : HasDiscontinuedCommercialSelection
                                        ? "Commercial fireplace models are discontinued"
                                        : IsEditingFireplace ? "Save fireplace changes to continue"
@@ -3243,7 +3304,8 @@ public sealed partial class MainViewModel : ObservableObject
                                        : CanGeneratePreview ? "Draft ready to preview"
                                                             : "Add a fireplace to continue";
     public string ReadyToGenerateDetail =>
-        HasInvalidDiscount ? DiscountValidationMessage
+        ModelPricingIssue is { Length: > 0 } issue ? issue
+        : HasInvalidDiscount ? DiscountValidationMessage
         : HasDiscontinuedCommercialSelection ? "Remove the discontinued Commercial fireplace"
         : IsEditingFireplace ? "Save the fireplace currently being edited"
         : HasPendingNewFireplace ? "Add the current fireplace to the quote"
@@ -3416,15 +3478,8 @@ public sealed partial class MainViewModel : ObservableObject
         if (!string.Equals(NormalizeGlassHeightAlias(GlassHeight), "60", StringComparison.OrdinalIgnoreCase))
             GlassHeight = "60";
     }
-    private static bool IsDiscontinuedCommercialModel(string? value)
-    {
-        var text = NormalizeModelForRules(value ?? string.Empty);
-        var compact = Regex.Replace(value ?? string.Empty, @"[^A-Za-z0-9]", string.Empty).ToUpperInvariant();
-
-        return text.Contains("commercial", StringComparison.OrdinalIgnoreCase) ||
-               Regex.IsMatch(compact, @"^DV(?:FF|ST)\d{2,3}(?:R|H|E)C$",
-                             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    }
+    private static bool IsDiscontinuedCommercialModel(string? value) =>
+        FireplaceModelClassifier.IsDiscontinuedCommercialModel(value);
 
     private static bool RequestContainsDiscontinuedCommercialModel(QuoteRequest request)
     {
@@ -3524,6 +3579,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static string ModelForQuotePreservingOdIo(string? model, FireplaceType type, string? size,
                                                       string? glassHeight)
     {
+        model = FireplaceModelClassifier.NormalizeCatalogModel(model);
         var odIoModel = ExtractIndoorOutdoorSeeThroughModelCode(model);
         if (!string.IsNullOrWhiteSpace(odIoModel))
             return odIoModel;
@@ -3697,39 +3753,11 @@ public sealed partial class MainViewModel : ObservableObject
         return "Gmail: Not connected";
     }
 
-    private string PricingPath()
-    {
-        var currentSettings = _settingsService.LoadAsync().GetAwaiter().GetResult();
-        if (!string.IsNullOrWhiteSpace(currentSettings.PricingFile) && File.Exists(currentSettings.PricingFile))
-            return currentSettings.PricingFile;
-
-        if (!string.IsNullOrWhiteSpace(_settings.PricingFile) && File.Exists(_settings.PricingFile))
-            return _settings.PricingFile;
-
-        return DefaultPricingPath();
-    }
-
-    private static string DefaultPricingPath()
-    {
-        var candidates = new List<string> { Path.Combine(Environment.CurrentDirectory, "LocalData", "pricing.xlsx"),
-                                            Path.Combine(AppContext.BaseDirectory, "LocalData", "pricing.xlsx"),
-                                            Path.Combine(Environment.CurrentDirectory, "pricing.xlsx"),
-                                            Path.Combine(AppContext.BaseDirectory, "pricing.xlsx") };
-
-        var baseDir = new DirectoryInfo(AppContext.BaseDirectory);
-        for (var dir = baseDir; dir is not null; dir = dir.Parent)
-        {
-            candidates.Add(Path.Combine(dir.FullName, "LocalData", "pricing.xlsx"));
-
-            if (File.Exists(Path.Combine(dir.FullName, "FlareQuotes.App", "FlareQuotes.App.csproj")))
-                break;
-        }
-
-        return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
-    }
     private static string CanonicalModelForQuote(string? model, FireplaceType type, string? size, string? glassHeight)
     {
         var raw = (model ?? string.Empty).Trim();
+        if (FireplaceModelClassifier.PricingIssue(raw).Length > 0)
+            return raw;
         // preserve style-only OD/IO model code
         if (IsIndoorOutdoorSeeThroughModelCode(raw))
             return Regex.Replace(raw, @"[^A-Za-z0-9]+", string.Empty).ToUpperInvariant();
@@ -3829,6 +3857,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     private static string IndoorPrefix(string raw, string compact, FireplaceType type)
     {
+        if (Regex.IsMatch(compact, @"^DV(?:FF|ST|LC|RC|DC|RD)(?:\d{2,3}(?:EH|E|H|R)?)?$"))
+            compact = compact[2..];
         if (compact.StartsWith("ST"))
             return "ST";
         if (compact.StartsWith("FF"))
@@ -3977,6 +4007,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var snapshot = new LastQuoteSnapshot
         {
+            Prices = _lastRequest is not null && _lastPricedQuote is { Success: true }
+                ? QuotePriceSnapshot.Capture(_lastRequest, _lastPricedQuote) : null,
+            RevisedFromQuoteNumber = _recallBaseline?.QuoteNumber ?? string.Empty,
             CreatedAt = DateTimeOffset.Now,
             RawRequest = RawRequest,
             ProjectName = ProjectName,
@@ -4043,6 +4076,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ClearQuoteAfterSuccessfulEmail()
     {
+        SetRecallBaseline(null);
         EndFireplaceEdit();
         RawRequest = ProjectName = ClientName = Email = Phone = Postal = InstallDate = Model = Size = GlassHeight =
             FireplaceLocation = string.Empty;
@@ -4143,6 +4177,8 @@ public sealed partial class MainViewModel : ObservableObject
         StatusMessage =
             $"Recalled quote for {snapshot.DisplayName}. Review it before previewing or creating another draft.";
         RestoreRecallWorkflow(snapshot);
+        SetRecallBaseline(snapshot.Prices ?? new QuotePriceSnapshot { QuoteDate = snapshot.CreatedAt.ToLocalTime().ToString("d") });
+        ScheduleUnfinishedQuoteSave();
     }
 
     private static FireplaceQuoteDraft CloneFireplaceDraftForRecall(FireplaceQuoteDraft fireplace)
@@ -4171,13 +4207,17 @@ public sealed partial class MainViewModel : ObservableObject
 
     public sealed class LastQuoteSnapshot
     {
+        public QuotePriceSnapshot? Prices { get; init; }
+        public string RevisedFromQuoteNumber { get; init; } = string.Empty;
         public UnfinishedQuoteState? WorkflowState { get; set; }
         public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.Now;
         public string DisplayName => !string.IsNullOrWhiteSpace(ClientName) ? ClientName
                                      : !string.IsNullOrWhiteSpace(ProjectName)
                                          ? ProjectName
                                          : Fireplaces.FirstOrDefault()?.FireplaceLabel ?? "Last quote";
-        public string DisplayDetail => CreatedAt.ToLocalTime().ToString("M/d/yyyy h:mm tt");
+        public string DisplayDetail => string.IsNullOrEmpty(Prices?.QuoteNumber)
+            ? CreatedAt.ToLocalTime().ToString("M/d/yyyy h:mm tt")
+            : $"{CreatedAt.ToLocalTime():M/d/yyyy h:mm tt} · {Prices.QuoteNumber}";
         public string RawRequest { get; init; } = string.Empty;
         public string ProjectName { get; init; } = string.Empty;
         public string ClientName { get; init; } = string.Empty;

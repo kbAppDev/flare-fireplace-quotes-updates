@@ -1,6 +1,6 @@
 # Flare Fireplace Quotes Source of Truth
 
-Version: **1.70.8** (Traditional options and Free Flow corrections)
+Version: **1.71.1** (immediate 2027 MSRP and Large fireplace options)
 
 Repository: `kbAppDev/flare-fireplace-quotes-updates`
 
@@ -26,6 +26,8 @@ THIRD-PARTY-NOTICES.md
 The pinned `flare-quotes-v2-latest.json` file is mandatory-signed updater metadata. The automated workflow creates it
 from the final installer's exact version, release URL, byte size, and SHA-256, verifies the signature and assets in
 a draft release, and only then publishes. The v1 file remains solely to bootstrap existing v1.6.8 installations.
+
+v1.71.1 uses the 2027 MSRP catalog as soon as the update is installed. Large fireplaces offer optional RGB LEDs and Summer Kit. Front Facing, Left Corner and Right Corner Large models also offer reflective side panels. A configured custom workbook takes precedence. Review and the generated PDF identify the price book used. Quotes completed in this version keep an encrypted pricing snapshot for comparison on recall.
 
 v1.70.8 completes Traditional 42/46 Summit and Bonfire feature availability, exact Light Stone pricing, Free Flow louver sizing, and imported interior detection. Pricing remains based on the supplied 2026 foundation. See docs/TRADITIONAL_OPTIONS_AUDIT_1.70.8.md for the verified option matrix and remaining unpriced digital timer.
 

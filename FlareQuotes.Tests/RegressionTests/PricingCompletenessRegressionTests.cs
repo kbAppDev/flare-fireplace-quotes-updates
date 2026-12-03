@@ -7,6 +7,56 @@ namespace FlareQuotes.Tests.RegressionTests;
 
 public sealed class PricingCompletenessRegressionTests
 {
+    [Theory]
+    [InlineData("Flare-LC-60-H", "60", "24", "DVLC60H")]
+    [InlineData("FLARE-VLC-60", "60", "16", "VFLC60")]
+    [InlineData("FLARE-FF-140-H", "140", "24", "LDVFF140H")]
+    [InlineData("PASS-ST-30-EH", "30", "60", "DVPAST")]
+    public async Task PrintedModelNameFindsExactBaseSku(string model, string size, string height, string expectedSku)
+    {
+        var request = new QuoteRequest { Model = model, Size = size, GlassHeight = height };
+        var path = Path.Combine(Path.GetDirectoryName(PricingPath())!, "pricing-2027.xlsx");
+        var result = await new ClosedXmlPriceBookService().BuildPricedQuoteAsync(
+            request, path, TestContext.Current.CancellationToken);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(expectedSku, Assert.Single(result.Fireplaces).BaseLine.Sku);
+    }
+
+    [Theory]
+    [InlineData("DVFF45RC", "45", "16")]
+    [InlineData("DVST80EC", "80", "30")]
+    [InlineData("Commercial Front Facing", "70", "24")]
+    public async Task CommercialRequestCannotUseResidentialPrice(string model, string size, string height)
+    {
+        var request = new QuoteRequest { Model = model, Size = size, GlassHeight = height };
+        var path = Path.Combine(Path.GetDirectoryName(PricingPath())!, "pricing-2027.xlsx");
+        var result = await new ClosedXmlPriceBookService().BuildPricedQuoteAsync(
+            request, path, TestContext.Current.CancellationToken);
+        Assert.False(result.Success);
+        Assert.Empty(result.Fireplaces);
+        Assert.Contains("Commercial", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("pricing.xlsx")]
+    [InlineData("pricing-2027.xlsx")]
+    public async Task FourSidedLineCannotUseFrontFacingPriceInAMixedQuote(string workbook)
+    {
+        var request = BuildKnownFireplaceRequest();
+        request.Fireplaces.Add(new FireplaceQuote
+        {
+            Type = FireplaceType.Indoor,
+            Model = "DVFS70H",
+            Size = "70",
+            GlassHeight = "24"
+        });
+        var path = Path.Combine(Path.GetDirectoryName(PricingPath())!, workbook);
+        var result = await new ClosedXmlPriceBookService().BuildPricedQuoteAsync(
+            request, path, TestContext.Current.CancellationToken);
+        Assert.False(result.Success);
+        Assert.Contains("manual pricing", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task BuildPricedQuoteAsync_FailsWhenSelectedFeatureHasNoPrice()
     {
@@ -71,7 +121,7 @@ public sealed class PricingCompletenessRegressionTests
         var request = new QuoteRequest
         {
             Model = "Unknown Fireplace",
-            Size = "999",
+            Size = "70",
             GlassHeight = "16",
             Fireplaces =
             [
@@ -79,7 +129,7 @@ public sealed class PricingCompletenessRegressionTests
                 {
                     Type = FireplaceType.Indoor,
                     Model = "Unknown Fireplace",
-                    Size = "999",
+                    Size = "70",
                     GlassHeight = "16"
                 }
             ]

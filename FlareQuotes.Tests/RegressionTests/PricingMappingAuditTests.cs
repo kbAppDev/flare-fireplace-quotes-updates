@@ -140,11 +140,13 @@ public sealed class PricingMappingAuditTests
         Assert.Null(Feature(wb, FireplaceType.IndoorSeeThrough, "STPASS", "30", "60", "Reflective Black Back"));
     }
 
-    [Fact]
-    public async Task EveryCatalogBaseMatchesWorkbookSkuAndPrice()
+    [Theory]
+    [InlineData("pricing.xlsx")]
+    [InlineData("pricing-2027.xlsx")]
+    public async Task EveryCatalogBaseMatchesWorkbookSkuAndPrice(string filename)
     {
         var service = new ClosedXmlPriceBookService();
-        var wb = await service.LoadAsync(PricingPath());
+        var wb = await service.LoadAsync(Path.Combine(AppContext.BaseDirectory, "LocalData", filename));
         var failures = new List<string>();
         var models = PriceBookModelCatalog.GetFireplaceModels(wb);
         foreach (var expected in models)
@@ -160,7 +162,7 @@ public sealed class PricingMappingAuditTests
             var result = await service.BuildPricedQuoteAsync(new QuoteRequest
             {
                 Fireplaces = [new FireplaceQuote { Type = type, Model = model, Size = size, GlassHeight = height }]
-            }, PricingPath());
+            }, Path.Combine(AppContext.BaseDirectory, "LocalData", filename));
             var actual = result.Fireplaces.SingleOrDefault()?.BaseLine;
             if (actual?.Sku != expected.Sku || actual.Price != expected.Price)
                 failures.Add(expected.Sku + ": got " + actual?.Sku + " " + actual?.Price + "; expected " + expected.Price);
@@ -169,10 +171,12 @@ public sealed class PricingMappingAuditTests
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
-    [Fact]
-    public async Task EveryStandardIndoorDoubleGlassRowMatchesItsStyleSizeAndHeight()
+    [Theory]
+    [InlineData("pricing.xlsx")]
+    [InlineData("pricing-2027.xlsx")]
+    public async Task EveryStandardIndoorDoubleGlassRowMatchesItsStyleSizeAndHeight(string filename)
     {
-        var wb = await new ClosedXmlPriceBookService().LoadAsync(PricingPath());
+        var wb = await new ClosedXmlPriceBookService().LoadAsync(Path.Combine(AppContext.BaseDirectory, "LocalData", filename));
         var failures = new List<string>();
         int count = 0;
         foreach (var expected in wb.Rows.Where(r => r.SheetName == "Indoor Price Book" &&
@@ -192,10 +196,12 @@ public sealed class PricingMappingAuditTests
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
-    [Fact]
-    public async Task WorkbookAccessoryRowsMatchModelSpecificLookups()
+    [Theory]
+    [InlineData("pricing.xlsx")]
+    [InlineData("pricing-2027.xlsx")]
+    public async Task WorkbookAccessoryRowsMatchModelSpecificLookups(string filename)
     {
-        var wb = await new ClosedXmlPriceBookService().LoadAsync(PricingPath());
+        var wb = await new ClosedXmlPriceBookService().LoadAsync(Path.Combine(AppContext.BaseDirectory, "LocalData", filename));
         var failures = new List<string>();
         int checks = 0;
         foreach (var expected in wb.Rows.ToList())
@@ -277,8 +283,10 @@ public sealed class PricingMappingAuditTests
         Assert.Equal(quoteTotal, result.TotalMsrp);
     }
 
-    [Fact]
-    public async Task MediaVariantsKeepTheirOwnSkuWhenRowsAreReordered()
+    [Theory]
+    [InlineData("pricing.xlsx")]
+    [InlineData("pricing-2027.xlsx")]
+    public async Task MediaVariantsKeepTheirOwnSkuWhenRowsAreReordered(string filename)
     {
         var expected = new Dictionary<string, string>
         {
@@ -317,7 +325,7 @@ public sealed class PricingMappingAuditTests
             ["loak42"] = "LOAK42",
             ["loak46"] = "LOAK46"
         };
-        var wb = await new ClosedXmlPriceBookService().LoadAsync(PricingPath());
+        var wb = await new ClosedXmlPriceBookService().LoadAsync(Path.Combine(AppContext.BaseDirectory, "LocalData", filename));
         var failures = new List<string>();
         for (int order = 0; order < 2; order++)
         {

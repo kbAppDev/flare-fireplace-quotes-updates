@@ -212,8 +212,11 @@ public sealed partial class MainViewModel
             state.ManualUrlToolName, state.ManualUrlValue, state.ManualPhotoPath
         }.Any(value => !string.IsNullOrWhiteSpace(value));
 
-    private UnfinishedQuoteState CaptureUnfinishedQuoteState() => new()
+    private UnfinishedQuoteState CaptureUnfinishedQuoteState() => CaptureWorkflowState(_recallBaseline);
+
+    private UnfinishedQuoteState CaptureWorkflowState(QuotePriceSnapshot? baseline) => new()
     {
+        RecallBaseline = baseline,
         RawRequest = RawRequest,
         ProjectName = ProjectName,
         ClientName = ClientName,
@@ -270,6 +273,7 @@ public sealed partial class MainViewModel
         _restoringUnfinishedQuote = true;
         try
         {
+            SetRecallBaseline(state.RecallBaseline);
             EndFireplaceEdit();
             RawRequest = state.RawRequest;
             ProjectName = state.ProjectName;
@@ -387,7 +391,7 @@ public sealed partial class MainViewModel
     };
 
     private void EnrichRecallSnapshot(LastQuoteSnapshot snapshot) =>
-        snapshot.WorkflowState = CaptureUnfinishedQuoteState();
+        snapshot.WorkflowState = CaptureWorkflowState(null);
 
     private void RestoreRecallWorkflow(LastQuoteSnapshot snapshot)
     {
@@ -403,6 +407,7 @@ public sealed partial class MainViewModel
 
     public sealed class UnfinishedQuoteState
     {
+        public QuotePriceSnapshot? RecallBaseline { get; init; }
         public int Version { get; init; } = 1;
         public string RawRequest { get; init; } = string.Empty;
         public string ProjectName { get; init; } = string.Empty;

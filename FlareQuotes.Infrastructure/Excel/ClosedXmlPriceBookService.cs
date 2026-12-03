@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Xml;
 using ClosedXML.Excel;
@@ -36,17 +37,9 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Action? _afterWorkbookSnapshotValidated;
 
-    private static readonly Dictionary<string, decimal> LouverMsrpFallback =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["50"] = 266.6666666666667m,
-            ["70"] = 333.3333333333334m,
-            ["100"] = 400m,
-            ["120"] = 433.3333333333334m,
-            ["140"] = 466.6666666666667m,
-            ["180"] = 566.6666666666667m,
-            ["200"] = 666.6666666666667m
-        };
+    // The published 2026 workbook omitted its sized stone-ball table and paired intake kits.
+    // Preserve its historical pricing only for that exact catalog, including renamed copies.
+    private const string Legacy2026WorkbookSha256 = "BC492F153D5B1C844E5034B4D400A9D10BC0F47215386FC822EC5956315AB230";
 
     public ClosedXmlPriceBookService()
     {
@@ -103,10 +96,12 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             _afterWorkbookSnapshotValidated?.Invoke();
             cancellationToken.ThrowIfCancellationRequested();
             workbookBuffer.Position = 0;
+            var isLegacy2026 = Convert.ToHexString(SHA256.HashData(workbookBuffer)) == Legacy2026WorkbookSha256;
+            workbookBuffer.Position = 0;
             using var workbook = new XLWorkbook(workbookBuffer);
             cancellationToken.ThrowIfCancellationRequested();
 
-            result = new PriceBookWorkbook { SourcePath = sourcePath };
+            result = new PriceBookWorkbook { SourcePath = sourcePath, IsLegacy2026Catalog = isLegacy2026 };
             foreach (var worksheet in workbook.Worksheets)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -319,7 +314,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
     public async Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request,
                                                          CancellationToken cancellationToken = default)
     {
-        var path = GetDefaultPricingPath();
+        var path = PricingCatalog.Resolve();
         var result = await BuildPricedQuoteAsync(request, path, cancellationToken).ConfigureAwait(false);
         var first = result.Fireplaces.FirstOrDefault();
         return first?.BaseLine.Price is null
@@ -340,7 +335,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
     public async Task<PriceBookMatch> FindFeaturePriceAsync(QuoteRequest request, FeatureOption feature,
                                                             CancellationToken cancellationToken = default)
     {
-        var workbook = await LoadAsync(GetDefaultPricingPath(), cancellationToken).ConfigureAwait(false);
+        var workbook = await LoadAsync(PricingCatalog.Resolve(), cancellationToken).ConfigureAwait(false);
         var model = request.Model ?? string.Empty;
         var size = request.Size ?? string.Empty;
         var glassHeight = request.GlassHeight ?? string.Empty;
@@ -368,18 +363,30 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             {
                 Success = false,
                 Request = request,
-                Message = $"Pricing file not found or empty: {pricingPath}"
+                Message = PricingCatalog.BundledYear(pricingPath) is { } year
+                              ? $"The bundled {year} price book could not be read. Reinstall the app to restore it."
+                              : "The selected pricing workbook could not be read. In Settings, select a valid workbook " +
+                                "or clear the Pricing workbook field to use Flare's bundled prices."
             };
 
-        var result = new PricedQuoteResult { Request = request, Success = true };
+        var result = new PricedQuoteResult { Request = request, Success = true, PriceBookLabel = PricingCatalog.Label(pricingPath) };
         IEnumerable<FireplaceQuote> fireplaceInputs =
             request.Fireplaces.Count > 0 ? request.Fireplaces : new List<FireplaceQuote> { ToFireplace(request) };
 
         foreach (var input in fireplaceInputs)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var modelIssue = FireplaceModelClassifier.PricingIssue(input.Model);
+            if (modelIssue.Length > 0)
+            {
+                result.Success = false;
+                result.Message = modelIssue;
+                if (modelIssue == FireplaceModelClassifier.UnknownModelMessage)
+                    result.Fireplaces.Add(new PricedFireplaceQuote { Model = input.Model ?? string.Empty, Quantity = Math.Max(1, input.Quantity) });
+                return result;
+            }
             var fireplaceQuantity = Math.Max(1, input.Quantity);
-            var inputModel = input.Model ?? string.Empty;
+            var inputModel = FireplaceModelClassifier.NormalizeCatalogModel(input.Model);
             var inputSize = input.Size ?? string.Empty;
             var inputGlassHeight = input.GlassHeight ?? string.Empty;
             // block invalid Large See Through resource links
@@ -455,7 +462,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
 
                 var row = FindFeatureRow(workbook, type, inputModel, inputSize, inputGlassHeight, feature.DisplayName);
                 var featureDescription =
-                    OverrideFeatureDescription(feature.DisplayName, row?.Description ?? feature.PdfDescription);
+                    OverrideFeatureDescription(feature.DisplayName, row?.Description ?? feature.PdfDescription, row?.Sku);
 
                 if (type is FireplaceType.Outdoor or FireplaceType.OutdoorSeeThrough)
                 {
@@ -480,7 +487,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                 var mediaSize = MediaCalculationSize(type, inputModel, inputSize);
                 if (IsStoneBallsMedia(media))
                 {
-                    priced.OptionalFeatures.Add(BuildStoneBallsPriceLine(media, mediaSize));
+                    priced.OptionalFeatures.Add(BuildStoneBallsPriceLine(workbook, media, mediaSize));
                     continue;
                 }
 
@@ -532,7 +539,8 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             if (missingPrices.Count > 0)
             {
                 result.Success = false;
-                result.Message += $"Missing price for {priced.FireplaceLabel}: " +
+                var location = string.IsNullOrWhiteSpace(input.FireplaceLocation) ? string.Empty : $" ({input.FireplaceLocation})";
+                result.Message += $"Missing price for {priced.FireplaceLabel}{location}: " +
                                   string.Join(", ", missingPrices.Distinct(StringComparer.OrdinalIgnoreCase)) + ". ";
             }
             result.Fireplaces.Add(priced);
@@ -1175,41 +1183,15 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
     private static PriceRow? FindExactLargeBaseRow(IEnumerable<PriceRow> rows, FireplaceType type, string model,
                                                    string size, string glassHeight)
     {
-        var sizeNum = Digits(size);
-        if (string.IsNullOrWhiteSpace(sizeNum))
+        var style = StyleCode(type, model);
+        var suffix = GlassSuffix(EffectiveGlassHeight(glassHeight, model));
+        if (suffix is not ("" or "R" or "H") || style is not ("FF" or "LC" or "RC" or "DC"))
             return null;
 
-        var style = StyleCode(type, model);
-        var effectiveGlassHeight = EffectiveGlassHeight(glassHeight, model);
-        var suffix = GlassSuffix(effectiveGlassHeight);
-
-        var expectedPartName =
-            string.IsNullOrWhiteSpace(suffix) ? $"FLARE-{style}-{sizeNum}" : $"FLARE-{style}-{sizeNum}-{suffix}";
-
-        var expectedSku = $"LDV{style}{sizeNum}{suffix}";
-        var compactExpectedPartName = Compact(expectedPartName);
-        var compactExpectedSku = Compact(expectedSku);
-
-        return Best(rows,
-                    r =>
-                    {
-                        if (!Eq(r.SheetName, "Large Price Book"))
-                            return false;
-
-                        var rowText = Text(r);
-                        if (rowText.Contains("reflective", StringComparison.OrdinalIgnoreCase) ||
-                            rowText.Contains("summer kit", StringComparison.OrdinalIgnoreCase))
-                            return false;
-
-                        var compactPartName = Compact(r.PartName);
-                        var compactSku = Compact(r.Sku);
-                        var compactText = Compact(rowText);
-
-                        return compactPartName.Equals(compactExpectedPartName, StringComparison.OrdinalIgnoreCase) ||
-                               compactSku.Equals(compactExpectedSku, StringComparison.OrdinalIgnoreCase) ||
-                               compactText.Contains(compactExpectedPartName, StringComparison.OrdinalIgnoreCase) ||
-                               compactText.Contains(compactExpectedSku, StringComparison.OrdinalIgnoreCase);
-                    });
+        var code = suffix == "H" ? "H" : string.Empty;
+        var sku = $"LDV{style}{size}{code}";
+        var part = $"FLARE-{style}-{size}" + (code.Length == 0 ? string.Empty : "-H");
+        return Best(rows, row => Eq(row.SheetName, "Large Price Book") && MatchesPartOrSku(row, [sku, part]));
     }
 
     private static string Compact(string? value) =>
@@ -1327,16 +1309,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         }
 
         if (type == FireplaceType.Large)
-        {
-            var exactLarge = FindExactLargeBaseRow(rows, type, model, sizeNum, glassHeight);
-            if (exactLarge is not null)
-                return exactLarge;
-
-            return Best(rows, r => ContainsAll(Text(r), style) && ContainsSize(r, sizeNum) &&
-                                   (string.IsNullOrWhiteSpace(glassNum) || ContainsGlass(r, glassNum)) &&
-                                   !Text(r).Contains("reflective", StringComparison.OrdinalIgnoreCase) &&
-                                   !Text(r).Contains("summer kit", StringComparison.OrdinalIgnoreCase));
-        }
+            return FindExactLargeBaseRow(rows, type, model, sizeNum, glassHeight);
 
         return Best(rows, r => ContainsAll(Text(r), style) && ContainsSize(r, sizeNum) &&
                                (string.IsNullOrWhiteSpace(glassNum) || ContainsGlass(r, glassNum)) &&
@@ -1392,6 +1365,19 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         var style = StyleCode(type, model);
         var styleWords = StyleWords(type, model);
 
+        if (type == FireplaceType.Large)
+        {
+            var sku = f switch
+            {
+                _ when f.Contains("rgb") => $"RGB{sizeNum}",
+                _ when f.Contains("summer kit") => LargeSummerKitSku(sizeNum),
+                _ when IsReflectiveSidesFeature(f) && style is "FF" or "LC" or "RC" && glassNum is "16" or "24" =>
+                    $"RBS{style}L{GlassSuffix(glassHeight)}",
+                _ => null
+            };
+            return sku is null ? null : Best(rows, row => Eq(row.SheetName, "Large Price Book") && Eq(row.Sku, sku));
+        }
+
         // Passage feature-row override
         if (IsPassageModel(model))
         {
@@ -1412,13 +1398,6 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
 
         if (f.Contains("summer kit"))
         {
-            if (type == FireplaceType.Large)
-            {
-                var kits = LargeSummerKitCount(sizeNum);
-                return Best(rows, r => Eq(r.SheetName, "Large Price Book") &&
-                                       Text(r).Contains($"SK-Lrg-{kits}", StringComparison.OrdinalIgnoreCase) &&
-                                       !Text(r).Contains("EOL", StringComparison.OrdinalIgnoreCase));
-            }
             return Best(rows, r => Eq(r.SheetName, "Indoor Price Book") &&
                                    Text(r).Contains("summer kit fan", StringComparison.OrdinalIgnoreCase) &&
                                    !Text(r).Contains("End-of-Line", StringComparison.OrdinalIgnoreCase) &&
@@ -1448,8 +1427,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                                    ContainsSize(r, sizeNum));
 
         if (f.Contains("rgb"))
-            return Best(rows, r => Eq(r.SheetName, type == FireplaceType.Large ? "Large Price Book"
-                                                   : type is FireplaceType.Outdoor or FireplaceType.OutdoorSeeThrough
+            return Best(rows, r => Eq(r.SheetName, type is FireplaceType.Outdoor or FireplaceType.OutdoorSeeThrough
                                                        ? "Outdoor Price Book"
                                                        : "Indoor Price Book") &&
                                    Text(r).Contains("rgb", StringComparison.OrdinalIgnoreCase) &&
@@ -1483,10 +1461,16 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             return FindActiveHeatFlexRow(rows, type, model, sizeNum);
 
         if (f.Contains("heat release louver") || (f.Contains("free flow") && !f.Contains("air intake")))
-            return FindLouverRowBySize(wb, RecommendedHeatReleaseLouverSize(type, sizeNum, model));
+            return FindLouver(wb, "LUV" + RecommendedHeatReleaseLouverSize(type, sizeNum, model));
 
         if (f.Contains("air intake louver"))
-            return FindLouverRowBySize(wb, RecommendedAirIntakeLouverSize(type, sizeNum, model));
+        {
+            var intakeSize = RecommendedAirIntakeLouverSize(type, sizeNum, model);
+            var paired = !wb.IsLegacy2026Catalog && style is "ST" or "RD";
+            var sku = paired ? "STRDLUV" + (int.Parse(intakeSize, CultureInfo.InvariantCulture) * 2)
+                             : "LUV" + intakeSize;
+            return FindLouver(wb, sku);
+        }
 
         return null;
     }
@@ -1892,23 +1876,20 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
     private static PriceRow? FindReflectiveSidesRow(IReadOnlyList<PriceRow> rows, FireplaceType type, string model,
                                                     string glassHeight)
     {
-        var sheet = type == FireplaceType.Large ? "Large Price Book"
-                    : type is FireplaceType.Outdoor or FireplaceType.OutdoorSeeThrough ? "Outdoor Price Book"
-                                                                                       : "Indoor Price Book";
+        var sheet = type is FireplaceType.Outdoor or FireplaceType.OutdoorSeeThrough ? "Outdoor Price Book" : "Indoor Price Book";
         var style = StyleCode(type, model);
         var suffix = GlassSuffix(glassHeight);
         var isOutdoor = type is FireplaceType.Outdoor or FireplaceType.OutdoorSeeThrough;
-        var prefix = isOutdoor ? "VF-RBS" : type == FireplaceType.Large ? "FLARE-RBS" : "RBS";
-        var styleForSku = type == FireplaceType.Large ? LargeReflectiveSidesStyleCode(style) : style;
+        var prefix = isOutdoor ? "VF-RBS" : "RBS";
         var exactCandidates = new List<string>();
-        var exact = string.IsNullOrWhiteSpace(suffix) ? $"{prefix}-{styleForSku}" : $"{prefix}-{styleForSku}-{suffix}";
+        var exact = string.IsNullOrWhiteSpace(suffix) ? $"{prefix}-{style}" : $"{prefix}-{style}-{suffix}";
         exactCandidates.Add(exact);
 
         // Regular 16-inch reflective-side SKUs omit the R suffix for all vent-free models
         // and for indoor FF/ST models (for example VF-RBS-ST and RBS-ST).
         if (suffix.Equals("R", StringComparison.OrdinalIgnoreCase) &&
-            (isOutdoor || styleForSku is "FF" or "ST"))
-            exactCandidates.Insert(0, $"{prefix}-{styleForSku}");
+            (isOutdoor || style is "FF" or "ST"))
+            exactCandidates.Insert(0, $"{prefix}-{style}");
 
         var bySku = Best(rows, r => Eq(r.SheetName, sheet) && MatchesPartOrSku(r, exactCandidates));
         if (bySku is not null)
@@ -1921,13 +1902,6 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                                (string.IsNullOrWhiteSpace(GlassInches(glassHeight)) ||
                                 ContainsGlass(r, GlassInches(glassHeight))));
     }
-
-    private static string LargeReflectiveSidesStyleCode(string styleCode) => styleCode switch
-    {
-        "LC" => "LC",
-        "RC" => "RC",
-        _ => "FF"
-    };
 
     private static string RecommendedHeatReleaseLouverSize(FireplaceType type, string sizeNum, string model)
     {
@@ -1966,43 +1940,9 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         return "100";
     }
 
-    private static PriceRow? FindLouverRowBySize(PriceBookWorkbook wb, string size)
-    {
-        size = (size ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(size))
-            return null;
-
-        var rows = wb.Rows.Where(r => Eq(r.SheetName, "Parts Price Book") && r.Price is not null).ToList();
-        var exactPart = $"LUV-{size}";
-        var exactSku = $"LUV{size}";
-
-        var exact = Best(rows, r => Eq((r.PartName ?? string.Empty).Replace(" ", string.Empty), exactPart) ||
-                                    Eq((r.Sku ?? string.Empty).Replace(" ", string.Empty), exactSku));
-        if (exact is not null)
-            return exact;
-
-        var byDescription = Best(rows, r => Text(r).Contains("louver", StringComparison.OrdinalIgnoreCase) &&
-                                            Regex.IsMatch(Text(r), $@"(?<!\d){Regex.Escape(size)}(?!\d)"));
-        if (byDescription is not null)
-            return byDescription;
-
-        if (LouverMsrpFallback.TryGetValue(size, out var price))
-        {
-            return new PriceRow
-            {
-                SheetName = "Parts Price Book",
-                Sku = exactSku,
-                PartName = exactPart,
-                Description = $"{size} SQ\" Louver",
-                Price = price,
-                RawValues = { ["Part Name"] = exactPart, ["Description"] = $"{size} SQ\" Louver",
-                                                ["SKU"] = exactSku,
-                                                ["MSRP"] = price.ToString(CultureInfo.InvariantCulture) }
-            };
-        }
-
-        return null;
-    }
+    private static PriceRow? FindLouver(PriceBookWorkbook wb, string sku) =>
+        wb.Rows.FirstOrDefault(row => Eq(row.SheetName, "Indoor Price Book") && Eq(row.Sku, sku) && row.Price.HasValue) ??
+        wb.Rows.FirstOrDefault(row => Eq(row.SheetName, "Parts Price Book") && Eq(row.Sku, sku) && row.Price.HasValue);
 
     private static PriceRow? FindPremiumMediaRow(PriceBookWorkbook wb, string key, string display)
     {
@@ -2883,7 +2823,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         return string.IsNullOrWhiteSpace(feature) ? string.Empty : feature.Trim();
     }
 
-    private static string OverrideFeatureDescription(string feature, string desc)
+    private static string OverrideFeatureDescription(string feature, string desc, string? sku)
     {
         var f = Normalize(feature);
 
@@ -2906,7 +2846,9 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         if (f.Contains("heat release louver") || (f.Contains("free flow") && !f.Contains("air intake")))
             return "Standardized Free Flow heat release mount and louver";
         if (f.Contains("air intake louver"))
-            return "Standardized Air Intake Register";
+            return sku?.StartsWith("STRDLUV", StringComparison.OrdinalIgnoreCase) == true
+                ? desc
+                : "Standardized Air Intake Register";
         if (f.Contains("analog wall timer"))
             return "Indoor Analog Wall Timer";
         if (f.Contains("power vent"))
@@ -2932,14 +2874,15 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                combined.Contains("psbgm") || combined.Contains("psbwm") || combined.Contains("psbbm");
     }
 
-    private static PriceLine BuildStoneBallsPriceLine(MediaSelection media, string size)
+    private static PriceLine BuildStoneBallsPriceLine(PriceBookWorkbook wb, MediaSelection media, string size)
     {
         var family = StoneBallsFamily(media);
         var color = StoneBallsColor(media);
         var sizeKey = StoneBallsSizeKey(size);
         var quantityText = StoneBallsQuantityText(family, sizeKey);
         var sku = StoneBallsSku(family, color, sizeKey);
-        var price = StoneBallsMsrp(family, sizeKey);
+        var row = wb.Rows.FirstOrDefault(r => Eq(r.SheetName, "Indoor Price Book") && Eq(r.Sku, sku) && r.Price.HasValue);
+        var price = row?.Price ?? (wb.IsLegacy2026Catalog ? Legacy2026StoneBallsMsrp(family, sizeKey) : (decimal?)null);
         var displayName = StoneBallsDisplayName(family, color);
         var featureName = media.IsPremium ? displayName : $"Add. Classic Media - {displayName}";
 
@@ -2950,7 +2893,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             Sku = sku,
             Quantity = 1,
             Price = price,
-            SourceSheet = "Indoor Stone Balls Price Table"
+            SourceSheet = row?.SheetName ?? (wb.IsLegacy2026Catalog ? "Indoor Stone Balls Price Table" : string.Empty)
         };
     }
 
@@ -3086,7 +3029,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         };
     }
 
-    private static decimal StoneBallsMsrp(string family, string sizeKey)
+    private static decimal Legacy2026StoneBallsMsrp(string family, string sizeKey)
     {
         if (family == "mixed")
         {
@@ -3747,20 +3690,14 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         return 1;
     }
 
-    private static int LargeSummerKitCount(string size)
+    private static string? LargeSummerKitSku(string size) => size switch
     {
-        if (!int.TryParse(size, out var n))
-            return 2;
-        if (n is 120 or 140 or 160 or 200)
-            return 2;
-        if (n is 180 or 210 or 240 or 300)
-            return 3;
-        if (n is 280 or 320 or 400)
-            return 4;
-        if (n == 340)
-            return 5;
-        return n >= 300 ? 4 : 2;
-    }
+        "120" or "140" or "160" or "200" => "SKLRG2",
+        "180" or "210" or "240" or "300" => "SKLRG3",
+        "280" or "320" or "400" => "SKLRG4",
+        "340" => "SKLRG5",
+        _ => null
+    };
 
     private static string BuildLabel(FireplaceQuote input)
     {
@@ -4263,22 +4200,4 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
     private static FireplaceType DetectType(string model, string size = "") =>
         FireplaceModelClassifier.DetectType(model, size);
 
-    private static string GetDefaultPricingPath()
-    {
-        var candidates = new List<string> { Path.Combine(AppContext.BaseDirectory, "LocalData", "pricing.xlsx"),
-                                            Path.Combine(Environment.CurrentDirectory, "LocalData", "pricing.xlsx"),
-                                            Path.Combine(AppContext.BaseDirectory, "pricing.xlsx"),
-                                            Path.Combine(Environment.CurrentDirectory, "pricing.xlsx") };
-
-        var baseDir = new DirectoryInfo(AppContext.BaseDirectory);
-        for (var dir = baseDir; dir is not null; dir = dir.Parent)
-        {
-            candidates.Add(Path.Combine(dir.FullName, "LocalData", "pricing.xlsx"));
-
-            if (File.Exists(Path.Combine(dir.FullName, "FlareQuotes.App", "FlareQuotes.App.csproj")))
-                break;
-        }
-
-        return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
-    }
 }

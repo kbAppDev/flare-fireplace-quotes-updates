@@ -3,6 +3,7 @@ namespace FlareQuotes.Core.Models;
 public sealed class PricedQuoteResult
 {
     public bool Success { get; set; }
+    public string PriceBookLabel { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public QuoteRequest Request { get; set; } = new();
     public List<PricedFireplaceQuote> Fireplaces { get; set; } = [];
