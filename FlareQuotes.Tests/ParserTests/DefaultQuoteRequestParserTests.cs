@@ -5,6 +5,15 @@ namespace FlareQuotes.Tests.ParserTests;
 
 public sealed class DefaultQuoteRequestParserTests
 {
+    [Theory]
+    [InlineData("Address: 70 Four Sided Drive\nContact: FS\nEmail: rep@fs.com\nModel: Front Facing")]
+    [InlineData("Please quote DVFF70H.\nFS Construction\n70 Four Sided Drive\nrep@fs.com")]
+    public void FourSidedTextInContactDetailsDoesNotChangeTheRequestedModel(string rawRequest)
+    {
+        var result = new DefaultQuoteRequestParser().Parse(rawRequest);
+        Assert.Equal("Front Facing", result.Model);
+    }
+
     [Fact]
     public void ParsesBasicStructuredRequest()
     {
@@ -61,6 +70,11 @@ public sealed class DefaultQuoteRequestParserTests
     [InlineData("VFLC100", "Outdoor Vent Free Left Corner", "100", "16")]
     [InlineData("VFFF80H", "Outdoor Vent Free Front Facing", "80", "24")]
     [InlineData("LDVFF140H", "Large Front Facing", "140", "24")]
+    [InlineData("Flare-LC-60-H", "Left Corner", "60", "24")]
+    [InlineData("FLARE-VLC-60", "Outdoor Vent Free Left Corner", "60", "16")]
+    [InlineData("FLARE-FF-140-H", "Large Front Facing", "140", "24")]
+    [InlineData("FLARE-TRA-46", "Traditional", "46", "")]
+    [InlineData("PASS-ST-30-EH", "STPASS", "30", "60")]
     public void DecodesStandaloneCompleteFireplaceCodes(
         string rawCode,
         string expectedModel,
@@ -79,14 +93,14 @@ public sealed class DefaultQuoteRequestParserTests
     [Theory]
     [InlineData("DVFF50HC")]
     [InlineData("DVST80EC")]
-    public void DoesNotDecodeDiscontinuedCommercialCodes(string commercialCode)
+    public void PreservesDiscontinuedCommercialCodeForValidationWithoutDecodingItAsResidential(string commercialCode)
     {
         var parser = new DefaultQuoteRequestParser();
 
         var standalone = parser.Parse(commercialCode);
         var labeled = parser.Parse($"Model: {commercialCode}");
 
-        Assert.True(string.IsNullOrWhiteSpace(standalone.Model));
+        Assert.Equal(commercialCode, standalone.Model);
         Assert.True(string.IsNullOrWhiteSpace(standalone.Size));
         Assert.True(string.IsNullOrWhiteSpace(standalone.GlassHeight));
         Assert.Equal(commercialCode, labeled.Model);

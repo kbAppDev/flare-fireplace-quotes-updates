@@ -12,6 +12,39 @@ namespace FlareQuotes.Tests.UiRefreshTests;
 
 public sealed class MainViewModelUiRefreshTests
 {
+    [Theory]
+    [InlineData("Front Facing", true)]
+    [InlineData("Left Corner", true)]
+    [InlineData("Right Corner", true)]
+    [InlineData("Double Corner", false)]
+    public void LargeOptionsStartUnselectedAndSurviveSaveRecallAndEdit(string model, bool hasSidePanels)
+    {
+        var vm = CreateViewModel(featureService: new FeatureSelectionService());
+        vm.Model = model;
+        vm.Size = "120";
+        vm.GlassHeight = "24";
+        var keys = hasSidePanels
+            ? new[] { "reflective_black_sides", "rgb_leds", "summer_kit" }
+            : new[] { "rgb_leds", "summer_kit" };
+        Assert.Equal(keys, vm.FilteredFeatureOptions.Select(item => item.Key).OrderBy(key => key));
+        Assert.Empty(vm.SelectedFeatures);
+        foreach (var option in vm.FilteredFeatureOptions.ToList())
+            vm.ToggleFeatureCommand.Execute(option);
+        vm.AddFireplaceCommand.Execute(null);
+        var saved = Assert.Single(vm.Fireplaces);
+        Assert.Equal(keys, saved.Features.Select(item => item.Key).OrderBy(key => key));
+
+        var reopened = CreateViewModel(featureService: new FeatureSelectionService());
+        reopened.RecallQuoteCommand.Execute(new MainViewModel.LastQuoteSnapshot { Fireplaces = [saved] });
+        reopened.EditFireplaceCommand.Execute(Assert.Single(reopened.Fireplaces));
+        Assert.Equal(keys, reopened.SelectedFeatures.Select(item => item.Key).OrderBy(key => key));
+        if (hasSidePanels)
+            Assert.Contains(reopened.SelectedFeatures, item => item.DisplayName == "Reflective Side Panels");
+        reopened.ToggleFeatureCommand.Execute(Assert.Single(reopened.FilteredFeatureOptions, item => item.Key == "summer_kit"));
+        reopened.AddFireplaceCommand.Execute(null);
+        Assert.DoesNotContain(Assert.Single(reopened.Fireplaces).Features, item => item.Key == "summer_kit");
+    }
+
     [Fact]
     public void EditingKeepsOriginalUntilSaveAndReplacesInPlace()
     {
@@ -195,6 +228,11 @@ public sealed class MainViewModelUiRefreshTests
         Assert.Equal(QuoteWorkflowStage.Review, viewModel.WorkflowStage);
         Assert.True(string.IsNullOrWhiteSpace(viewModel.GeneratedPdfPath));
         Assert.Contains("Missing price", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(viewModel.HasPreviewProblem);
+        Assert.Equal(viewModel.StatusMessage, viewModel.PreviewProblem);
+
+        viewModel.Size = "70";
+        Assert.False(viewModel.HasPreviewProblem);
     }
 
     [Fact]
@@ -239,8 +277,66 @@ public sealed class MainViewModelUiRefreshTests
 
 
     [Theory]
+    [InlineData("Model: Four-Sided")]
+    [InlineData("Style: Four Sided")]
+    [InlineData("Model: FS")]
+    [InlineData("Please quote the DVFS70H.")]
+    [InlineData("FS-70-H")]
+    [InlineData("4S70H")]
+    [InlineData("DV4S70H")]
+    public async Task FourSidedRequestStopsBeforePreviewAndDraft(string modelInput)
+    {
+        var viewModel = CreateViewModel(new DefaultQuoteRequestParser());
+        viewModel.RawRequest = $"{modelInput}\nSize: 70\nGlass Height: 24";
+        await viewModel.AutoFillCommand.ExecuteAsync(null);
+
+        Assert.Contains("manual pricing", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.False(viewModel.NextToPreviewCommand.CanExecute(null));
+        viewModel.AddFireplaceCommand.Execute(null);
+        Assert.Empty(viewModel.Fireplaces);
+        await viewModel.NextToPreviewCommand.ExecuteAsync(null);
+        Assert.Contains("Indoor MSRP", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(string.IsNullOrWhiteSpace(viewModel.GeneratedPdfPath));
+        Assert.False(viewModel.CanCreateGmailDraft);
+    }
+
+    [Fact]
+    public void TypingFourSidedSkuBlocksPreviewUntilTheModelIsCorrected()
+    {
+        var viewModel = CreateViewModel(new DefaultQuoteRequestParser());
+        viewModel.Size = "70";
+        viewModel.GlassHeight = "24";
+        viewModel.Model = "DVFS70H";
+        Assert.False(viewModel.CanGeneratePreview);
+        Assert.Contains("manual pricing", viewModel.ReadinessText, StringComparison.OrdinalIgnoreCase);
+        viewModel.Model = "Front Facing";
+        Assert.True(viewModel.CanGeneratePreview);
+    }
+
+    [Theory]
+    [InlineData("Unknown Fireplace")]
+    [InlineData("Front Facing or Left Corner")]
+    [InlineData("STORY")]
+    public async Task UnknownModelAtAvailableDimensionsCannotBecomeAnotherModel(string model)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.RawRequest = $"Model: {model}\nSize: 70\nGlass Height: 24";
+        await vm.AutoFillCommand.ExecuteAsync(null);
+        Assert.False(vm.CanGeneratePreview);
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.Empty(vm.Fireplaces);
+        await vm.NextToPreviewCommand.ExecuteAsync(null);
+        Assert.Contains("full fireplace SKU", vm.StatusMessage);
+        Assert.False(vm.CanCreateGmailDraft);
+        vm.Model = "DVFF70H";
+        Assert.True(vm.CanGeneratePreview);
+    }
+
+    [Theory]
     [InlineData("DVFF50HC")]
     [InlineData("DVST80EC")]
+    [InlineData("Please quote DVFF45RC.")]
+    [InlineData("Fireplace Model: ST-80-E-C")]
     public async Task DiscontinuedCommercialCodeAutoFillIsBlocked(string commercialCode)
     {
         var viewModel = CreateViewModel(new DefaultQuoteRequestParser());
@@ -254,6 +350,16 @@ public sealed class MainViewModelUiRefreshTests
         Assert.Empty(viewModel.Fireplaces);
         Assert.False(viewModel.CanGeneratePreview);
         Assert.Contains("discontinued", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ResidentialQuoteWithCommercialInProjectDetailsCanReachPreview()
+    {
+        var viewModel = CreateViewModel(new DefaultQuoteRequestParser());
+        viewModel.RawRequest = "Project: Commercial Plaza\nAddress: 70 Commercial Dr\nModel: DVFF70H";
+        await viewModel.AutoFillCommand.ExecuteAsync(null);
+        Assert.Equal("Front Facing", viewModel.Model);
+        Assert.True(viewModel.CanGeneratePreview);
     }
 
     [Fact]

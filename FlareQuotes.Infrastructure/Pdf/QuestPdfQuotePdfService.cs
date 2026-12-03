@@ -134,7 +134,12 @@ public sealed class QuestPdfQuotePdfService : IQuotePdfService
                 col.Item().PaddingTop(3).Text("Customer & Project Details").FontSize(8.2f).Bold();
                 col.Item().Element(c => CustomerProjectDetails(c, request, quoteDate, quoteNumber, fireplace));
 
-                col.Item().PaddingTop(8).Text("Pricing Breakdown").FontSize(8.2f).Bold();
+                col.Item().PaddingTop(8).Row(row =>
+                {
+                    row.RelativeItem().Text("Pricing Breakdown").FontSize(8.2f).Bold();
+                    if (request.Tag is PricedQuoteResult { PriceBookLabel.Length: > 0 } priced)
+                        row.AutoItem().Text(priced.PriceBookLabel).FontSize(8.2f).FontColor(TextMuted);
+                });
                 col.Item().Element(
                     c => PricingTable(c, fireplace is null ? Array.Empty<PricedFireplaceQuote>() : new[] { fireplace },
                                       resourceLinkSet, fireplace?.HasDiscount == true));

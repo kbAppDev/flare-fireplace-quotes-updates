@@ -30,14 +30,26 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
             FirstNonBlank(NormalizeGlassHeight(FindValue(rawText, "Glass Height", "Height")),
                           ExtractGlassHeightFromModelCode(request.Model), ExtractGlassHeightFromModelCode(rawText));
 
-        var decodedModel = TryDecodeCompleteFireplaceCode(
-            FirstNonBlank(request.Model, FindCompleteFireplaceCode(rawText)));
+        var modelInput = FirstNonBlank(request.Model, FindCompleteFireplaceCode(rawText));
+        if (string.IsNullOrWhiteSpace(modelInput))
+        {
+            // A model code takes precedence over unlabeled prose and contact initials.
+            var unlabeledText = string.Join("\n", rawText.Split('\n').Where(line => !line.Contains(':')));
+            modelInput = FirstNonBlank(FireplaceModelClassifier.FindFourSidedModel(unlabeledText), Regex.Match(
+                unlabeledText, @"\bcommercial\s+(?:fireplace|front[\p{Pd} ]+facing|see[\p{Pd} ]+through)\b",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Value);
+        }
+        if (FireplaceModelClassifier.FindFourSidedModel(modelInput).Length > 0 ||
+            FireplaceModelClassifier.IsDiscontinuedCommercialModel(modelInput))
+            request.Model = modelInput;
+        var decodedModel = TryDecodeCompleteFireplaceCode(modelInput);
 
         if (decodedModel is not null)
         {
             request.Model = decodedModel.Model;
             request.Size = FirstNonBlank(request.Size, decodedModel.Size);
-            request.GlassHeight = FirstNonBlank(request.GlassHeight, decodedModel.GlassHeight);
+            request.GlassHeight = decodedModel.Model is "FFPASS" or "STPASS"
+                ? decodedModel.GlassHeight : FirstNonBlank(request.GlassHeight, decodedModel.GlassHeight);
         }
 
         request.RawFeaturesText = FindValue(rawText, "Features", "Additional Features", "Options");
@@ -85,6 +97,9 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
 
         foreach (var pattern in new[]
                  {
+                     "(?i)" + FireplaceModelClassifier.CommercialSkuPattern,
+                     @"(?i)\b(?:FLARE[\p{Pd} ]+(?:VFF|VST|VLC|VRC|VDC|FF|ST|LC|RC|DC|RD|TRA)[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|E|H|R))?|PASS[\p{Pd} ]*(?:FF|ST)[\p{Pd} ]*30[\p{Pd} ]*EH)\b(?![\p{Pd}]\w)",
+                     @"(?i)\b(?:DV[\p{Pd} ]*)?(?:FS|4S)[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|E|H|R))?\b",
                      @"(?i)\bDV[-\s]*(?:FF|ST|LC|RC|DC|RD)[-\s]*\d{2,3}[-\s]*(?:EH|E|H|R)\b",
                      @"(?i)\b(?:VFFF|VFST|VFLC|VFRC|VFDC|VFF|VST|VLC|VRC|VDC)[-\s]*\d{2,3}(?:[-\s]*(?:EH|H|R))?\b",
                      @"(?i)\bLDV[-\s]*(?:FF|LC|RC|DC)[-\s]*\d{3}(?:[-\s]*H)?\b",
@@ -104,12 +119,12 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
 
     private static DecodedFireplaceCode? TryDecodeCompleteFireplaceCode(string? value)
     {
-        var compact = Regex.Replace(value ?? string.Empty, @"[^A-Za-z0-9]", string.Empty).ToUpperInvariant();
+        var compact = Regex.Replace(FireplaceModelClassifier.NormalizeCatalogModel(value), @"[^A-Za-z0-9]", string.Empty).ToUpperInvariant();
 
-        if (compact == "DVPAFF")
+        if (compact == "FFPASS")
             return new DecodedFireplaceCode("FFPASS", "30", "60");
 
-        if (compact == "DVPAST")
+        if (compact == "STPASS")
             return new DecodedFireplaceCode("STPASS", "30", "60");
 
         var bonfire = Regex.Match(compact, @"^(?:FLARE)?(?:TRABON|TRBON|BONTR|BONTRA)(?<size>42|46)$");

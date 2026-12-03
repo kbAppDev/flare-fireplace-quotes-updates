@@ -4,8 +4,84 @@ namespace FlareQuotes.Core.Models;
 
 public static class FireplaceModelClassifier
 {
+    public const string FourSidedPricingMessage =
+        "Four-Sided fireplaces require manual pricing. Verify the model and options in the Indoor MSRP book.";
+    public const string CommercialSkuPattern =
+        @"\b(?:DV[\p{Pd} ]*)?(?:FF|ST)[\p{Pd} ]*\d{2,3}[\p{Pd} ]*(?:EH|E|H|R)[\p{Pd} ]*C\b";
+    public const string DiscontinuedCommercialMessage =
+        "Commercial fireplace models are discontinued in the quote tool and require manual review.";
+    public const string UnknownModelMessage =
+        "Unrecognized base fireplace. Enter a model name such as Front Facing, or its full fireplace SKU.";
+
+    // Printed model names omit the warehouse prefix and the regular-height suffix.
+    public static string NormalizeCatalogModel(string? model)
+    {
+        var raw = model ?? string.Empty;
+        var code = Compact(raw);
+        if (code is "PASSFF30EH" or "DVPAFF")
+            return "FFPASS";
+        if (code is "PASSST30EH" or "DVPAST")
+            return "STPASS";
+        if (!code.StartsWith("FLARE", StringComparison.Ordinal))
+            return raw;
+        var match = Regex.Match(code, @"^FLARE(?<style>VFF|VST|VLC|VRC|VDC|FF|ST|LC|RC|DC|RD|TRA)(?<size>\d{2,3})(?<height>EH|E|H|R)?$");
+        if (!match.Success)
+            return raw;
+        var style = match.Groups["style"].Value;
+        var size = match.Groups["size"].Value;
+        var height = match.Groups["height"].Value;
+        if (style.StartsWith('V'))
+            return style + size + height;
+        if (style == "TRA")
+            return "DVTRA" + size;
+        if (int.Parse(size, System.Globalization.CultureInfo.InvariantCulture) >= 120)
+            return "LDV" + style + size + (height == "R" ? string.Empty : height);
+        return "DV" + style + size + (height.Length == 0 ? "R" : height);
+    }
+
+    public static string PricingIssue(string? model)
+    {
+        if (FindFourSidedModel(model).Length > 0)
+            return FourSidedPricingMessage;
+        if (IsDiscontinuedCommercialModel(model))
+            return DiscontinuedCommercialMessage;
+
+        var code = Compact(NormalizeCatalogModel(model));
+        if (IsPassage(code) || code is "DVPAFF" or "DVPAST" ||
+            Regex.IsMatch(code, @"^(?:DV)?ST(?:\d{2,3}(?:EH|E|H|R)?)?(?:OD|IO)$") ||
+            Regex.IsMatch(code, @"^(?:(?:L?DV)?(?:FF|ST|LC|RC|DC|RD)|(?:VF|V)(?:FF|ST|LC|RC|DC)|VF)(?:\d{2,3}(?:EH|E|H|R)?)?$") ||
+            Regex.IsMatch(code, @"^(?:(?:DV)?TRA|TR|TRAD|(?:FLARE)?(?:TRABON|TRBON|BONTRA|BONTR))(?:42|46)?$"))
+            return string.Empty;
+
+        // Match one actual style. Family labels and dimensions may accompany it on a pasted model line.
+        var name = Normalize(model);
+        name = Regex.Replace(name, @"\b(?:flare|residential|indoor|outdoor|direct vent|vent free|ventless|large|long|fireplaces?)\b", " ");
+        name = Regex.Replace(name, @"\b\d{2,3}(?:\s*(?:inches|inch|in))?(?:\s*x\s*\d{2}(?:\s*(?:inches|inch|in))?)?\b", " ");
+        return Regex.Replace(name, @"\s+", " ").Trim() switch
+        {
+            "front facing" or "front facing ff" or "see through" or "see through st"
+                or "left corner" or "left corner lc" or "right corner" or "right corner rc"
+                or "double corner" or "double corner dc" or "room definer" or "room definer rd"
+                or "traditional" or "traditional summit" or "summit traditional" or "traditional bonfire"
+                or "bonfire traditional" or "traditional bon" => string.Empty,
+            _ => UnknownModelMessage
+        };
+    }
+
+    public static bool IsDiscontinuedCommercialModel(string? model) =>
+        Regex.IsMatch(model ?? string.Empty, @"\bcommercial\b|" + CommercialSkuPattern,
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    public static string FindFourSidedModel(string? value) =>
+        Regex.Match(value ?? string.Empty,
+            @"(?<![\w@.])(?:(?:four|4)[\p{Pd} ]*sided|(?:DV[\p{Pd} ]*)?(?:FS|4S)(?:[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|E|H|R))?)?)(?![\w@]|\.\w)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Value;
+
     public static FireplaceType DetectType(string? model, string? size = null)
     {
+        model = NormalizeCatalogModel(model);
+        if (FindFourSidedModel(model).Length > 0 || IsDiscontinuedCommercialModel(model))
+            return FireplaceType.Unknown;
         var compact = Compact(model);
         var normalized = Normalize(model);
 

@@ -293,7 +293,7 @@
                                             <ColumnDefinition Width="10" />
                                             <ColumnDefinition Width="100" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="PricingFileBox" ToolTip="Choose the pricing workbook used to build quotes and find product resources." AutomationProperties.Name="Pricing workbook" />
+                                        <TextBox x:Name="PricingFileBox" ToolTip="Leave blank to use the current Flare MSRP book automatically. Choose a workbook to override automatic pricing." AutomationProperties.Name="Pricing workbook" />
                                         <Button Grid.Column="2" Content="Browse" Click="BrowsePricingFile_Click" />
                                     </Grid>
                                 </StackPanel>

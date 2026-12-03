@@ -6,6 +6,22 @@ namespace FlareQuotes.Tests.RegressionTests;
 public sealed class FireplaceModelClassifierTests
 {
     [Theory]
+    [InlineData("Indoor Front Facing 70 x 24")]
+    [InlineData("Double Corner (DC)")]
+    [InlineData("ST-70-H-OD")]
+    [InlineData("STPASSIO")]
+    [InlineData("DVPAST")]
+    [InlineData("VF-LC-60-H")]
+    [InlineData("Indoor / Outdoor See Through")]
+    [InlineData("Outdoor Vent Free Double Corner")]
+    [InlineData("Large Front Facing")]
+    [InlineData("LDVRC140H")]
+    [InlineData("Flare Traditional Bonfire 46")]
+    [InlineData("Flare-TRA-BON-42")]
+    public void PreservesSupportedInputsWhenCheckingModelIdentity(string model) =>
+        Assert.Empty(FireplaceModelClassifier.PricingIssue(model));
+
+    [Theory]
     [InlineData("FF", "60", FireplaceType.Indoor)]
     [InlineData("See Through", "70", FireplaceType.IndoorSeeThrough)]
     [InlineData("ST-OD", "70", FireplaceType.IndoorOutdoorSeeThrough)]

@@ -1,8 +1,10 @@
-# Flare Fireplace Quotes v1.70.3
+# Flare Fireplace Quotes v1.71.1
 
 Windows WPF application for turning fireplace quote requests into priced PDFs, reviewed specification links, and Gmail drafts.
 
 ## Release highlights
+
+v1.71.1 uses the 2027 MSRP catalog immediately and offers the published Large lighting, panel and summer kit options in the feature selector. Review shows the active price book and any missing selections that block preview. Expand the comparison above a recalled quote’s PDF to see its original and current prices.
 
 v1.70.3 corrects the quote PDF disclaimer for outdoor vent-free fireplaces: MSRP remains valid for 30 days and excludes installation costs. Outdoor and outdoor see-through pages no longer mention venting. Each page uses its own fireplace type, including quotes containing both indoor and outdoor models. Email copy is unchanged.
 

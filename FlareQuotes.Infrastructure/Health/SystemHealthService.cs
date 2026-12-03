@@ -1,5 +1,6 @@
 using ClosedXML.Excel;
 using FlareQuotes.Core.Models;
+using FlareQuotes.Core.Paths;
 using FlareQuotes.Core.Services;
 using FlareQuotes.Core.Updates;
 using FlareQuotes.Infrastructure.Excel;
@@ -25,8 +26,7 @@ public sealed class SystemHealthService : ISystemHealthService
         var items = new List<SystemHealthItem>();
         var settings = await _settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
         var localDataPath = Path.Combine(AppContext.BaseDirectory, "LocalData");
-        var bundledPricingPath = Path.Combine(localDataPath, "pricing.xlsx");
-        var pricingPath = string.IsNullOrWhiteSpace(settings.PricingFile) ? bundledPricingPath : settings.PricingFile;
+        var pricingPath = PricingCatalog.Resolve(settings.PricingFile);
 
         items.Add(CheckPricingWorkbook(pricingPath, cancellationToken));
         items.Add(CheckResourceLinksWorkbook(Path.Combine(localDataPath, "resource_links.xlsx"), cancellationToken));

@@ -71,6 +71,12 @@ public sealed partial class MainViewModel
 
     private bool CanContinueQuoteWorkflow()
     {
+        if (ModelPricingIssue is { Length: > 0 } issue)
+        {
+            InvalidatePricedSnapshot();
+            StatusMessage = issue;
+            return false;
+        }
         if (HasInvalidDiscount)
         {
             InvalidatePricedSnapshot();

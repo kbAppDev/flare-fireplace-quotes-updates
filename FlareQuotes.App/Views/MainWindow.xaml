@@ -618,6 +618,31 @@
                                 <Button DockPanel.Dock="Right" Style="{StaticResource HelpButton}" ToolTip="Review the PDF before continuing. Open Generated PDF uses your usual PDF viewer if the embedded preview is unavailable." AutomationProperties.Name="Help with preview quote" Margin="10,0,0,0" />
                                 <TextBlock Text="Preview Quote" FontSize="20" FontWeight="SemiBold" />
                             </DockPanel>
+                                <Expander Margin="0,6,0,0" Foreground="{DynamicResource FlareTextBrush}"
+                                          ToolTip="Show the two quote numbers, price books and line changes."
+                                          AutomationProperties.Name="Compare recalled quote prices">
+                                    <Expander.Style>
+                                        <Style TargetType="Expander">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasRecallPriceSummary}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Expander.Style>
+                                    <Expander.Header>
+                                        <TextBlock Text="{Binding RecallPriceSummary}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                    </Expander.Header>
+                                    <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto" Margin="19,4,0,0"
+                                                  Focusable="True" AutomationProperties.Name="Quote price comparison details">
+                                        <ItemsControl ItemsSource="{Binding RecallPriceDetails}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate><TextBlock Text="{Binding}" Margin="0,2" TextWrapping="Wrap" /></DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Expander>
                             </StackPanel>
 
                             <Border Grid.Row="2" Background="{DynamicResource FlareCardAltBrush}" CornerRadius="14" Padding="10" BorderBrush="{DynamicResource FlareBorderBrush}" BorderThickness="1">
@@ -1217,34 +1242,39 @@
 
                         <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="16,12">
                             <StackPanel>
-                                <Grid Margin="0,0,0,11">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Border Width="28" Height="28" CornerRadius="14" BorderThickness="2" Margin="0,0,10,0">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+                                <StackPanel Margin="0,0,0,11">
+                                    <DockPanel LastChildFill="True">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding ActivePriceBookLabel}" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource MutedText}" FontSize="11" />
+                                        <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" FontSize="12.5">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="{Binding ReadinessText}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource FlareTextBrush}" />
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding CanGeneratePreview}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" /></DataTrigger>
+                                                        <DataTrigger Binding="{Binding HasPreviewProblem}" Value="True">
+                                                            <Setter Property="Text" Value="Quote needs attention" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                                                        </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
-                                            </Border.Style>
-                                            <TextBlock Text="✓" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" FontSize="12">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding CanGeneratePreview}" Value="True"><Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" /></DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Border>
-                                        <StackPanel>
-                                            <TextBlock Text="Ready to generate" FontWeight="SemiBold" FontSize="12.5" />
-                                            <TextBlock Text="{Binding ReadyToGenerateDetail}" Style="{StaticResource MutedText}" FontSize="11" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Grid>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DockPanel>
+                                    <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <TextBlock TextWrapping="Wrap" FontSize="11" AutomationProperties.LiveSetting="Polite">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                                    <Setter Property="Text" Value="{Binding ReadyToGenerateDetail}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasPreviewProblem}" Value="True">
+                                                            <Setter Property="Text" Value="{Binding PreviewProblem}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </ScrollViewer>
+                                </StackPanel>
                                 <Button x:Name="GeneratePreviewButton" Command="{Binding NextToPreviewCommand}" IsEnabled="{Binding CanGeneratePreview}" Height="40" HorizontalAlignment="Stretch" AutomationProperties.Name="Generate quote preview">
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">

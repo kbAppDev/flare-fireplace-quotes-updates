@@ -13,6 +13,7 @@ public sealed class PriceRow
 public sealed class PriceBookWorkbook
 {
     public string SourcePath { get; set; } = string.Empty;
+    public bool IsLegacy2026Catalog { get; init; }
     public DateTime LoadedAt { get; set; } = DateTime.Now;
     public List<string> SheetNames { get; set; } = [];
     public List<PriceRow> Rows { get; set; } = [];
