@@ -19,6 +19,7 @@ namespace FlareQuotes.App.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject
 {
+    private readonly FourSidedFramingGuides? _framingGuides;
     private readonly IQuoteRequestParser _parser;
     private readonly IFeatureSelectionService _featureSelectionService;
     private readonly IMediaSelectionService _mediaSelectionService;
@@ -90,8 +91,10 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel(IQuoteRequestParser parser, IFeatureSelectionService featureSelectionService,
                          IMediaSelectionService mediaSelectionService, IPriceBookService priceBookService,
                          IQuotePdfService quotePdfService, ISettingsService settingsService,
-                         DraftWorkflowService draftWorkflowService, IAppLogger logger)
+                         DraftWorkflowService draftWorkflowService, IAppLogger logger,
+                         FourSidedFramingGuides? framingGuides = null)
     {
+        _framingGuides = framingGuides;
         _parser = parser;
         _featureSelectionService = featureSelectionService;
         _mediaSelectionService = mediaSelectionService;
@@ -137,7 +140,7 @@ public sealed partial class MainViewModel : ObservableObject
         SelectUrlVerificationFireplaceCommand =
             new RelayCommand<UrlVerificationFireplaceCard>(SelectUrlVerificationFireplace,
                 card => card is not null && CanChangeSpecReview);
-        AddManualUrlCommand = new RelayCommand(AddManualUrl, () => CanChangeSpecReview && CanAssignProductUrls);
+        AddManualUrlCommand = new RelayCommand(AddManualUrl, () => CanChangeSpecReview);
         ChooseFourSidedWidthCommand = new RelayCommand<string>(width => EditQuoteWhenIdle(() =>
         {
             if (IsFourSided && FireplaceModelClassifier.IsFourSidedSize(width))
@@ -729,13 +732,10 @@ public sealed partial class MainViewModel : ObservableObject
 
                 RefreshSelectedUrlVerificationRows();
                 OnPropertyChanged(nameof(SelectedUrlVerificationSummary));
-                OnPropertyChanged(nameof(CanAssignProductUrls));
-                AddManualUrlCommand.NotifyCanExecuteChanged();
             }
         }
     }
 
-    public bool CanAssignProductUrls => SelectedUrlVerificationFireplace?.StyleKey != "FS";
     public string SelectedUrlVerificationSummary => SelectedUrlVerificationFireplace is null
                                                         ? "Select a fireplace to review its URLs."
                                                         : SelectedUrlVerificationFireplace.UrlHeading;
@@ -1238,6 +1238,7 @@ public sealed partial class MainViewModel : ObservableObject
             var settings = await _settingsService.LoadAsync();
             var pricingPath = PricingCatalog.Resolve(settings.PricingFile);
             var links = await _priceBookService.ResolveResourceLinksAsync(request, pricingPath);
+            var unavailable = _framingGuides is null ? 0 : await _framingGuides.RemoveUnavailableAsync(links);
             // Clear, recall, or a changed fireplace can invalidate the request while lookup awaits.
             // An old response must never repopulate the new quote or its autosaved recovery state.
             if (reviewGeneration != _specLinkReviewGeneration)
@@ -1273,7 +1274,9 @@ public sealed partial class MainViewModel : ObservableObject
             _specLinksReviewed = true;
             RefreshUrlVerificationCards();
             WorkflowStage = QuoteWorkflowStage.SpecLinks;
-            StatusMessage = $"Spec link review ready with {SpecLinks.Count} URL(s).";
+            StatusMessage = unavailable > 0
+                ? "Unavailable Four-Sided framing guides were left out. The other links are ready to review."
+                : $"Spec link review ready with {SpecLinks.Count} URL(s).";
         }
         catch (Exception ex)
         {
@@ -1707,9 +1710,6 @@ public sealed partial class MainViewModel : ObservableObject
             StatusMessage = "Select a fireplace card before adding a manual URL.";
             return;
         }
-
-        if (!CanAssignProductUrls)
-            return;
 
         var toolName = (ManualUrlToolName ?? string.Empty).Trim();
         var url = (ManualUrlValue ?? string.Empty).Trim();

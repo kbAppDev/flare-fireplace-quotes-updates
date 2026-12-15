@@ -4,7 +4,7 @@ Windows WPF application for turning fireplace quote requests into priced PDFs, r
 
 ## Release highlights
 
-v1.72.0 adds Four-Sided to the indoor style picker. It supports all 15 regular, high and extra-high models in the 2027 indoor catalog, including typed codes and Auto-fill. Matching base, glass and Summit prices are required for selected items. A Four-Sided review card carries no product URLs, and other models retain their own links. Premium media follows the existing indoor quantities by width.
+v1.72.0 adds Four-Sided to the indoor style picker. It supports all 15 regular, high and extra-high models in the 2027 indoor catalog, including typed codes and Auto-fill. Matching base, glass and Summit prices are required for selected items. Four-Sided review cards list the corresponding dimensions, CAD, SketchUp and framing files. Other models retain their own links. Premium media follows the existing indoor quantities by width.
 
 v1.71.1 uses the 2027 MSRP catalog immediately and offers the published Large lighting, panel and summer kit options in the feature selector. Review shows the active price book and any missing selections that block preview. Expand the comparison above a recalled quote’s PDF to see its original and current prices.
 

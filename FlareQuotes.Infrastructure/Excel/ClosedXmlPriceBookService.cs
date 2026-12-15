@@ -586,17 +586,22 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             var inputModel = input.Model ?? string.Empty;
             var inputSize = input.Size ?? string.Empty;
             var inputGlassHeight = input.GlassHeight ?? string.Empty;
-            // Keep PDF page and review-card indices aligned, without any website or fallback URLs.
+            // Four-Sided resources have their own filename conventions and no generic fallback.
             if (FireplaceModelClassifier.IsFourSided(inputModel) ||
                 FireplaceModelClassifier.FindFourSidedModel(inputModel).Length > 0)
             {
-                results.Add(new ResourceLinkSet
+                var resources = new ResourceLinkSet
                 {
-                    ModelNumber = ResolveFourSidedDimensions(inputModel, ref inputSize, ref inputGlassHeight)
-                        ? BuildModelNumber(FireplaceType.Indoor, inputModel, inputSize, inputGlassHeight)
-                        : inputModel,
+                    ModelNumber = inputModel,
                     FireplaceLocation = input.FireplaceLocation?.Trim() ?? string.Empty
-                });
+                };
+                if (input.Type is FireplaceType.Unknown or FireplaceType.Indoor &&
+                    ResolveFourSidedDimensions(inputModel, ref inputSize, ref inputGlassHeight))
+                {
+                    resources.ModelNumber = BuildModelNumber(FireplaceType.Indoor, inputModel, inputSize, inputGlassHeight);
+                    AddFourSidedResources(resources, inputSize, GlassSuffix(inputGlassHeight));
+                }
+                results.Add(resources);
                 continue;
             }
 
@@ -674,6 +679,20 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         }
 
         return results;
+    }
+
+    private static void AddFourSidedResources(ResourceLinkSet set, string width, string suffix)
+    {
+        const string root = "https://flarefireplaces.com/wp-content/uploads/Data/FS/";
+        // The host is case sensitive. FS100H is the only sheet with a lowercase file extension.
+        var extension = width == "100" && suffix == "H" ? "pdf" : "PDF";
+        set.Links["Dimensions"] = $"{root}Dimensions/FS{width}{suffix}-Dimensions.{extension}";
+        set.Links["CAD"] = $"{root}CAD/FS{width}{suffix}.DWG";
+        set.Links["SketchUp"] = $"{root}SKP/FS-{width}-{suffix}.skp";
+        set.Links["Wood Framing"] = $"{root}Framing/framing-FS{suffix}-wood.pdf";
+        set.Links["Metal Framing"] = $"{root}Framing/framing-FS{suffix}-metal.pdf";
+        foreach (var label in set.Links.Keys)
+            set.Sources[label] = "specific";
     }
 
     private async Task<PriceBookWorkbook> LoadResourceWorkbookAsync(string pricingPath,

@@ -1,3 +1,5 @@
+using System.Net.Http;
+using FlareQuotes.App.Services;
 using FlareQuotes.Core.Models;
 using FlareQuotes.Infrastructure.Excel;
 using Xunit;
@@ -6,7 +8,7 @@ namespace FlareQuotes.Tests.RegressionTests;
 
 public sealed class FourSidedPricingTests
 {
-    private static string Path2027 => Path.Combine(AppContext.BaseDirectory, "LocalData", "pricing-2027.xlsx");
+    private static string Path2027 => Path.Join(AppContext.BaseDirectory, "LocalData", "pricing-2027.xlsx");
 
     // Indoor MSRP, January 2027, pp. 27–29. Amounts here are independent of the runtime workbook lookup.
     [Theory]
@@ -56,8 +58,15 @@ public sealed class FourSidedPricingTests
         var set = Assert.Single(result.ResourceLinks);
         Assert.Equal(priced.ModelNumber, set.ModelNumber);
         Assert.Equal("Atrium", set.FireplaceLocation);
-        Assert.Empty(set.Links);
-        Assert.Empty(set.Sources);
+        const string root = "https://flarefireplaces.com/wp-content/uploads/Data/FS/";
+        var extension = size == "100" && suffix == "H" ? "pdf" : "PDF";
+        Assert.Equal(5, set.Links.Count);
+        Assert.Equal($"{root}Dimensions/FS{size}{suffix}-Dimensions.{extension}", set.Links["Dimensions"]);
+        Assert.Equal($"{root}CAD/FS{size}{suffix}.DWG", set.Links["CAD"]);
+        Assert.Equal($"{root}SKP/FS-{size}-{suffix}.skp", set.Links["SketchUp"]);
+        Assert.Equal($"{root}Framing/framing-FS{suffix}-wood.pdf", set.Links["Wood Framing"]);
+        Assert.Equal($"{root}Framing/framing-FS{suffix}-metal.pdf", set.Links["Metal Framing"]);
+        Assert.All(set.Links.Keys, key => Assert.Equal("specific", set.Sources[key]));
     }
 
     [Theory]
@@ -85,6 +94,7 @@ public sealed class FourSidedPricingTests
         Assert.Equal("DVFS70EH", item.BaseLine.Sku);
         Assert.Equal("FS-70-EH", item.ModelNumber);
         Assert.Equal("Black Fire Glass", item.ClassicMediaDisplay);
+        Assert.EndsWith("/FS/SKP/FS-70-EH.skp", Assert.Single(result.ResourceLinks).Links["SketchUp"]);
         Assert.Equal(79050m, item.BaseLine.Price);
         Assert.Equal(7905m, item.DiscountAmount);
         var media = Assert.Single(item.OptionalFeatures);
@@ -119,7 +129,7 @@ public sealed class FourSidedPricingTests
         Assert.Equal(3215m, Assert.Single(priced.OptionalFeatures, f => f.Sku == "100IPV").Price);
         Assert.Equal(1865m, Assert.Single(priced.OptionalFeatures, f => f.Sku == "100SK").Price);
         Assert.All(priced.OptionalFeatures, feature => Assert.Empty(feature.Url));
-        Assert.Empty(Assert.Single(result.ResourceLinks).Links);
+        Assert.All(Assert.Single(result.ResourceLinks).Links.Values, url => Assert.Contains("/Data/FS/", url));
     }
 
     [Theory]
@@ -144,7 +154,7 @@ public sealed class FourSidedPricingTests
             var result = await service.BuildPricedQuoteAsync(request, Path2027, TestContext.Current.CancellationToken);
             Assert.True(result.Success, result.Message);
             Assert.Equal(sku, Assert.Single(Assert.Single(result.Fireplaces).OptionalFeatures).Sku);
-            Assert.Empty(Assert.Single(result.ResourceLinks).Links);
+            Assert.All(Assert.Single(result.ResourceLinks).Links.Values, url => Assert.Contains("/Data/FS/", url));
         }
     }
 
@@ -201,5 +211,50 @@ public sealed class FourSidedPricingTests
         Assert.False(result.Success);
         Assert.Empty(result.Fireplaces);
         Assert.Contains("Four-Sided", result.Message);
+    }
+
+    [Fact]
+    public async Task OnlyLiveFourSidedFramingPdfsAreIncludedInReview()
+    {
+        var handler = new FramingHandler();
+        using var client = new HttpClient(handler);
+        var guides = new FourSidedFramingGuides(client);
+        var request = new QuoteRequest
+        {
+            Fireplaces = [new() { Model = "FS70R" }, new() { Model = "FS60R" }, new() { Model = "FS80H" }]
+        };
+        var sets = await new ClosedXmlPriceBookService().ResolveResourceLinksAsync(
+            request, Path2027, TestContext.Current.CancellationToken);
+        Assert.Equal(4, await guides.RemoveUnavailableAsync(sets));
+        Assert.Equal(4, handler.Requests);
+        Assert.Contains("Wood Framing", sets[0].Links.Keys);
+        Assert.Contains("Wood Framing", sets[1].Links.Keys);
+        Assert.DoesNotContain("Wood Framing", sets[2].Links.Keys);
+        Assert.All(sets, set =>
+        {
+            Assert.DoesNotContain("Metal Framing", set.Links.Keys);
+            Assert.Contains("Dimensions", set.Links.Keys);
+            Assert.Contains("CAD", set.Links.Keys);
+            Assert.Contains("SketchUp", set.Links.Keys);
+        });
+    }
+
+    private sealed class FramingHandler : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("FSH-metal.pdf", StringComparison.Ordinal))
+                throw new HttpRequestException();
+            if (path.EndsWith("FSR-metal.pdf", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(path.EndsWith("FSR-wood.pdf", StringComparison.Ordinal) ? "%PDF-1.7" : "<html>")
+            });
+        }
     }
 }

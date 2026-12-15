@@ -205,8 +205,8 @@ internal static class UiSnapshotCapture
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
             ArrangeAtSize(mainFrame, 1480, 920);
             if (viewModel.SelectedUrlVerificationFireplace?.StyleKey != "FS" ||
-                viewModel.CanAssignProductUrls || viewModel.SpecLinks.Count != 0)
-                throw new InvalidOperationException("Four-Sided must have its own card without product URLs.");
+                viewModel.SpecLinks.Count < 3 || viewModel.SelectedUrlVerificationRows.Any(row => !row.IsValid))
+                throw new InvalidOperationException("Four-Sided must have its own card and valid resource links.");
             renderWindow.SpecLinksStageScroller.ScrollToHome();
             mainFrame.UpdateLayout();
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-review.png"));

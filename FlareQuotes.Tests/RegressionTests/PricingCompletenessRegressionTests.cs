@@ -61,7 +61,8 @@ public sealed class PricingCompletenessRegressionTests
         Assert.Equal((decimal)fourSided, result.Fireplaces[1].BaseLine.Price);
         Assert.Equal(2, result.ResourceLinks.Count);
         Assert.NotEmpty(result.ResourceLinks[0].Links);
-        Assert.Empty(result.ResourceLinks[1].Links);
+        Assert.EndsWith("/FS/CAD/FS70H.DWG", result.ResourceLinks[1].Links["CAD"]);
+        Assert.DoesNotContain(result.ResourceLinks[1].Links.Values, url => result.ResourceLinks[0].Links.ContainsValue(url));
     }
 
     [Fact]

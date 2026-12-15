@@ -1018,7 +1018,7 @@
                                             <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <Grid Background="{DynamicResource SurfaceSubtleBrush}" Visibility="{Binding CanAssignProductUrls, Converter={StaticResource VisibleWhenTrue}}">
+                    <Grid Background="{DynamicResource SurfaceSubtleBrush}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="170" />
                             <ColumnDefinition Width="*" />
@@ -1030,20 +1030,7 @@
                         <TextBlock Grid.Column="2" Text="Status" Foreground="{DynamicResource FlareMutedTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="14,0,0,0" />
                     </Grid>
 
-                    <TextBlock Grid.RowSpan="2" Text="Four-Sided product links are on hold. You can continue with the quote."
-                               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="16">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding CanAssignProductUrls}" Value="False">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="150" Visibility="{Binding CanAssignProductUrls, Converter={StaticResource VisibleWhenTrue}}">
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="150">
                         <ItemsControl ItemsSource="{Binding SelectedUrlVerificationRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -1103,7 +1090,7 @@
                             BorderThickness="0,1,0,0"
                             Padding="10,8">
                         <StackPanel>
-                            <Grid Visibility="{Binding CanAssignProductUrls, Converter={StaticResource VisibleWhenTrue}}">
+                            <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="170" />
                                     <ColumnDefinition Width="*" />

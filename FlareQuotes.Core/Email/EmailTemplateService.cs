@@ -48,10 +48,10 @@ public sealed class EmailTemplateService
                 ? request.Fireplaces.All(fp => FireplaceModelClassifier.IsFourSided(fp.Model) ||
                                                FireplaceModelClassifier.IsFourSided(fp.ModelNumber))
                 : FireplaceModelClassifier.IsFourSided(request.Model);
-        var specLinks = fourSidedOnly ? string.Empty : BuildSpecLinks(resourceLinks);
+        var specLinks = BuildSpecLinks(resourceLinks, omitEmptySection: fourSidedOnly);
 
         var fireplaceCount = priced.TotalFireplaceQuantity;
-        var firstSentence = fourSidedOnly
+        var firstSentence = specLinks.Length == 0
                                 ? "I've attached your Four-Sided fireplace quote with pricing for the selected options."
                                 : isIndoorQuote
                                 ? "Below are links to the product information, including a quote for the " +
@@ -105,17 +105,14 @@ public sealed class EmailTemplateService
                                                    FireplaceType.Traditional or FireplaceType.Large);
     }
 
-    private static string BuildSpecLinks(IReadOnlyList<ResourceLinkSet> sets)
+    private static string BuildSpecLinks(IReadOnlyList<ResourceLinkSet> sets, bool omitEmptySection)
     {
         if (sets.Count == 0)
-            return "<strong>Spec Files:</strong> Resource links will be verified separately.";
+            return omitEmptySection ? string.Empty : "<strong>Spec Files:</strong> Resource links will be verified separately.";
 
         var lines = new List<string>();
         foreach (var set in sets)
         {
-            if (FireplaceModelClassifier.IsFourSided(set.ModelNumber))
-                continue;
-
             var location = (set.FireplaceLocation ?? string.Empty).Trim();
             var modelNumber = (set.ModelNumber ?? string.Empty).Trim();
             var labelText = !string.IsNullOrWhiteSpace(location) && !string.IsNullOrWhiteSpace(modelNumber)
@@ -140,7 +137,7 @@ public sealed class EmailTemplateService
                 lines.Add(label + " " + string.Join(" | ", links));
         }
 
-        return lines.Count == 0
+        return lines.Count == 0 && !omitEmptySection
                    ? "<strong>Spec Files:</strong> No verified resource links are available."
                    : string.Join(SectionSpacing, lines);
     }

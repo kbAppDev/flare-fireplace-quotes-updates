@@ -44,6 +44,7 @@ public partial class App : Application
         collection.AddSingleton<IUpdateService, HttpUpdateService>();
         collection.AddSingleton<EmailTemplateService>();
         collection.AddSingleton<DraftWorkflowService>();
+        collection.AddSingleton<FourSidedFramingGuides>();
         collection.AddTransient<MainViewModel>();
 
         Services = collection.BuildServiceProvider();

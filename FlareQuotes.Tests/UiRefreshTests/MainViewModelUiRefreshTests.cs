@@ -303,7 +303,7 @@ public sealed class MainViewModelUiRefreshTests
     }
 
     [Fact]
-    public async Task FourSidedStylePickerCreatesAPricedCardWithoutUrls()
+    public async Task FourSidedStylePickerCreatesAPricedCardWithMatchingResources()
     {
         var settings = new MemorySettingsService();
         await settings.SaveAsync(new AppSettings { PricingFile = string.Empty }, TestContext.Current.CancellationToken);
@@ -336,13 +336,12 @@ public sealed class MainViewModelUiRefreshTests
         Assert.Equal(style.ImagePath, card.ImagePath);
         Assert.Contains("70", card.UrlHeading);
         Assert.Contains("30", card.UrlHeading);
-        Assert.Empty(card.Rows);
         Assert.True(card.IsValid);
-        Assert.False(vm.AddManualUrlCommand.CanExecute(null));
-        vm.ManualUrlToolName = "Manual";
-        vm.ManualUrlValue = "https://flarefireplaces.com/";
-        vm.AddManualUrlCommand.Execute(null);
-        Assert.Empty(vm.SpecLinks);
+        Assert.Equal(5, card.Rows.Count);
+        Assert.All(vm.SelectedUrlVerificationRows, row => Assert.True(row.IsValid));
+        Assert.EndsWith("/FS/CAD/FS70EH.DWG", Assert.Single(vm.SpecLinks, link => link.Label == "CAD").Url);
+        Assert.EndsWith("/FS/SKP/FS-70-EH.skp", Assert.Single(vm.SpecLinks, link => link.Label == "SketchUp").Url);
+        Assert.DoesNotContain(vm.SpecLinks, link => link.Label is "Revit" or "3-Part Spec" or "Product Sheet");
     }
 
     [Fact]

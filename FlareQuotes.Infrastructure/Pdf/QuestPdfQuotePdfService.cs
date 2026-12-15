@@ -630,12 +630,42 @@ public sealed class QuestPdfQuotePdfService : IQuotePdfService
     private static ResourceLinkSet? ResolvePageResourceLinkSet(IReadOnlyList<ResourceLinkSet>? sets,
                                                                PricedFireplaceQuote fireplace, int pageIndex)
     {
-        if (FireplaceModelClassifier.IsFourSidedQuote(fireplace))
+        if (sets is null || sets.Count == 0)
             return null;
 
-        if (sets is not null && pageIndex >= 0 && pageIndex < sets.Count &&
-            !FireplaceModelClassifier.IsFourSided(sets[pageIndex].ModelNumber))
-            return sets[pageIndex];
+        var positional = pageIndex >= 0 && pageIndex < sets.Count ? sets[pageIndex] : null;
+        if (FireplaceModelClassifier.IsFourSidedQuote(fireplace))
+        {
+            // Do not borrow a different model's dimensions, even when a mixed quote is reordered.
+            var size = fireplace.Size;
+            var height = fireplace.GlassHeight;
+            foreach (var code in new[] { fireplace.ModelNumber, fireplace.BaseLine.Sku, fireplace.Model })
+            {
+                if (!FireplaceModelClassifier.TryDecodeFourSided(code, out var width, out var glass) ||
+                    width.Length == 0 || glass.Length == 0)
+                    continue;
+                size = width;
+                height = glass;
+                break;
+            }
+
+            if (!FireplaceModelClassifier.IsFourSidedSize(size) || !FireplaceModelClassifier.IsFourSidedHeight(height))
+                return null;
+
+            bool Matches(ResourceLinkSet set) =>
+                FireplaceModelClassifier.TryDecodeFourSided(set.ModelNumber, out var width, out var glass) &&
+                width == size && glass == height &&
+                (string.IsNullOrWhiteSpace(set.FireplaceLocation) ||
+                 string.Equals(set.FireplaceLocation.Trim(), fireplace.FireplaceLocation.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (positional is not null && Matches(positional))
+                return positional;
+            var matches = sets.Where(Matches).Take(2).ToArray();
+            return matches.Length == 1 ? matches[0] : null;
+        }
+
+        if (positional is not null && !FireplaceModelClassifier.IsFourSided(positional.ModelNumber))
+            return positional;
 
         return FindMatchingResourceLinkSet(
             sets?.Where(set => !FireplaceModelClassifier.IsFourSided(set.ModelNumber)).ToList(), fireplace);
@@ -644,7 +674,9 @@ public sealed class QuestPdfQuotePdfService : IQuotePdfService
     private static string FireplacePdfUrl(ResourceLinkSet? set, PricedFireplaceQuote fp)
     {
         if (FireplaceModelClassifier.IsFourSidedQuote(fp))
-            return string.Empty;
+            return set is not null && set.Links.TryGetValue("Dimensions", out var dimensions)
+                ? CleanPdfUrl(dimensions)
+                : string.Empty;
 
         return FirstValidUrl(fp.BaseLine.Url,
                              PreferredResourceUrl(set, "Product Sheet", "Product", "3-Part Spec", "Specification",

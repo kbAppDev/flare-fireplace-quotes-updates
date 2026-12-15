@@ -12,11 +12,31 @@ public sealed class FourSidedDocumentTests
 {
     private const string FrontFacingUrl = "https://flarefireplaces.com/front-facing-fireplace/";
     private const string StaleUrl = "https://flarefireplaces.com/incorrect-resource/";
+    private const string FsRoot = "https://flarefireplaces.com/wp-content/uploads/Data/FS/";
+    private const string Dimensions = FsRoot + "Dimensions/FS70EH-Dimensions.PDF";
+    private const string EditedDimensions = Dimensions + "?revision=2";
+
+    private static ResourceLinkSet FourSidedLinks() => new()
+    {
+        ModelNumber = "FS-70-EH",
+        Links =
+        {
+            ["CAD"] = FsRoot + "CAD/FS70EH.DWG",
+            ["SketchUp"] = FsRoot + "SKP/FS-70-EH.skp",
+            ["Dimensions"] = Dimensions,
+            ["Wood Framing"] = FsRoot + "Framing/framing-FSEH-wood.pdf",
+            ["Metal Framing"] = FsRoot + "Framing/framing-FSEH-metal.pdf"
+        }
+    };
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FourSidedPdfOmitsProductAndFeatureUrlsWithoutRemovingOtherModelsLinks(bool upgrade)
+    [InlineData(false, "FS-70-EH", Dimensions, Dimensions)]
+    [InlineData(true, "DVFS70E", EditedDimensions, EditedDimensions)]
+    [InlineData(true, "FS-70-EH", null, null)]
+    [InlineData(false, "FS-70-H", StaleUrl, null)]
+    [InlineData(true, "FS-70-EH", "https://untrusted.example.test/file.pdf", null)]
+    public async Task FourSidedPdfUsesOnlyMatchingDimensionsAndKeepsOtherModelsLinks(
+        bool upgrade, string code, string? link, string? expected)
     {
         var fourSided = new PricedFireplaceQuote
         {
@@ -42,7 +62,13 @@ public sealed class FourSidedDocumentTests
             BaseLine = new() { Sku = "DVFF60H" },
             OptionalFeatures = [new() { Feature = "Summit Burner" }]
         };
-        var fsLinks = new ResourceLinkSet { ModelNumber = "FS-70-EH", Links = { ["Product Sheet"] = StaleUrl } };
+        var fsLinks = FourSidedLinks();
+        fsLinks.ModelNumber = code;
+        fsLinks.Links["Product Sheet"] = StaleUrl;
+        if (link is null)
+            fsLinks.Links.Remove("Dimensions");
+        else
+            fsLinks.Links["Dimensions"] = link;
         var ffLinks = new ResourceLinkSet { ModelNumber = "FF-60-H", Links = { ["Product Sheet"] = FrontFacingUrl } };
         var priced = new PricedQuoteResult
         {
@@ -50,7 +76,7 @@ public sealed class FourSidedDocumentTests
             Fireplaces = [fourSided, front],
             ResourceLinks = upgrade ? [ffLinks, fsLinks] : [fsLinks, ffLinks]
         };
-        var path = Path.Combine(Path.GetTempPath(), $"flare-four-sided-{Guid.NewGuid():N}.pdf");
+        var path = Path.Join(Path.GetTempPath(), $"flare-four-sided-{Guid.NewGuid():N}.pdf");
         try
         {
             await new QuestPdfQuotePdfService().BuildQuotePdfAsync(
@@ -58,7 +84,14 @@ public sealed class FourSidedDocumentTests
             using var pdf = PdfDocument.Open(path);
             Assert.Equal(2, pdf.NumberOfPages);
             var page = pdf.GetPage(1);
-            Assert.Empty(page.GetHyperlinks());
+            var fsUrls = page.GetHyperlinks().Select(item => item.Uri).ToList();
+            if (expected is null)
+                Assert.Empty(fsUrls);
+            else
+            {
+                Assert.NotEmpty(fsUrls);
+                Assert.All(fsUrls, url => Assert.Equal(expected, url));
+            }
             var text = Regex.Replace(ContentOrderTextExtractor.GetText(page), @"\s+", " ");
             Assert.Contains("Four-Sided", text);
             Assert.Contains("RGB LEDs", text);
@@ -104,25 +137,33 @@ public sealed class FourSidedDocumentTests
         Assert.EndsWith("Signature", html);
     }
 
-    [Fact]
-    public void MixedEmailIncludesResourcesOnlyForTheOtherStyle()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FourSidedEmailIncludesReviewedResourcesInSingleAndMixedQuotes(bool mixed)
     {
-        var priced = new PricedQuoteResult
+        var priced = new PricedQuoteResult();
+        priced.Fireplaces.Add(new() { Type = FireplaceType.Indoor, ModelNumber = "FS-70-EH" });
+        var fsLinks = FourSidedLinks();
+        fsLinks.FireplaceLocation = "Kitchen & Dining";
+        var sets = new List<ResourceLinkSet> { fsLinks };
+        if (mixed)
         {
-            Fireplaces =
-            [
-                new() { Type = FireplaceType.Indoor, ModelNumber = "FS-70-EH" },
-                new() { Type = FireplaceType.Indoor, ModelNumber = "FF-60-H" }
-            ]
-        };
-        var html = new EmailTemplateService().BuildHtml(new(), priced,
-            [
-                new() { ModelNumber = "FS-70-EH", Links = { ["Product Sheet"] = StaleUrl } },
-                new() { ModelNumber = "FF-60-H", Links = { ["Product Sheet"] = FrontFacingUrl } }
-            ], new(), string.Empty);
-        Assert.DoesNotContain(StaleUrl, html);
-        Assert.DoesNotContain("FS-70-EH Spec Files", html);
-        Assert.Contains("FF-60-H Spec Files", html);
-        Assert.Contains(FrontFacingUrl, html);
+            priced.Fireplaces.Add(new() { Type = FireplaceType.Indoor, ModelNumber = "FF-60-H" });
+            sets.Add(new() { ModelNumber = "FF-60-H", Links = { ["Product Sheet"] = FrontFacingUrl } });
+            fsLinks.Links["Dimensions"] = EditedDimensions;
+            fsLinks.Links.Remove("Wood Framing");
+        }
+        var html = new EmailTemplateService().BuildHtml(new(), priced, sets, new(), string.Empty);
+        Assert.Contains("Below are links", html);
+        Assert.Contains("Kitchen &amp; Dining \u2014 FS-70-EH Spec Files", html);
+        foreach (var (label, url) in fsLinks.Links)
+            Assert.Contains($"href=\"{url}\">{label}</a>", html);
+        if (mixed)
+        {
+            Assert.DoesNotContain("Wood Framing", html);
+            Assert.Contains("FF-60-H Spec Files", html);
+            Assert.Contains(FrontFacingUrl, html);
+        }
     }
 }
