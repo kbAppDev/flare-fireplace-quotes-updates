@@ -73,6 +73,7 @@ public partial class MainWindow : Window
         if (await UiSnapshotCapture.TryCaptureAsync())
             return;
 #endif
+        _ = Task.Run(MainViewModel.CleanOldTemporaryQuotePdfs);
         await TryLoadPdfPreviewAsync();
         _ = Dispatcher.InvokeAsync(async () => await CheckForUpdatesOnStartupAsync(),
                                    DispatcherPriority.ApplicationIdle);
@@ -1250,19 +1251,55 @@ public partial class MainWindow : Window
                              StringComparison.OrdinalIgnoreCase);
     }
 
-    private void OpenTrustedExternalPdfLink(string? value)
+    private void OpenReviewResource_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: UrlVerificationRowVm { IsValid: true, IsEditing: false } row } &&
+            DataContext is MainViewModel vm && vm.SelectedUrlVerificationRows.Contains(row))
+            OpenTrustedResource(row.Url, fromPdf: false);
+    }
+
+    private void CopyReviewResource_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: UrlVerificationRowVm row } ||
+            DataContext is not MainViewModel vm || !vm.SelectedUrlVerificationRows.Contains(row))
+            return;
+
+        try
+        {
+            Clipboard.SetText(row.Url);
+            vm.StatusMessage = $"Copied the {row.Item} link.";
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            vm.StatusMessage = "The clipboard is busy. Try copying the link again.";
+        }
+    }
+
+    private void OpenTrustedExternalPdfLink(string? value) => OpenTrustedResource(value, fromPdf: true);
+
+    private void OpenTrustedResource(string? value, bool fromPdf)
     {
         if (!TrustedExternalLinkPolicy.TryNormalize(value, out var trustedUrl))
         {
-            MessageBox.Show(this, "This PDF tried to open a link outside the approved Flare websites. The link was blocked.",
+            MessageBox.Show(this, "Only approved HTTPS links from Flare Fireplaces and Flare Order can open.",
                             "Link blocked", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        var choice = MessageBox.Show(this, "Open this verified link in your default browser?\n\n" + trustedUrl,
-                                     "Open resource link", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (choice == MessageBoxResult.Yes)
+        if (fromPdf && MessageBox.Show(this, "Open this verified link in your default browser?\n\n" + trustedUrl,
+                                       "Open resource link", MessageBoxButton.YesNo, MessageBoxImage.Question)
+                       != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
             Process.Start(new ProcessStartInfo(trustedUrl) { UseShellExecute = true });
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException)
+        {
+            MessageBox.Show(this, "Windows could not open this link. Check your default browser and try again.",
+                            "Cannot open link", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void ShowPdfPreviewFallback(string message)

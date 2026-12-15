@@ -106,10 +106,23 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 result.SheetNames.Add(worksheet.Name);
-                var headers = worksheet.Row(1)
-                                      .CellsUsed()
-                                      .Select((cell, index) => new { Name = cell.GetString(), Index = index + 1 })
-                                      .ToList();
+                // CellsUsed skips blanks. Keep the physical column numbers for sparse custom books.
+                var headers = worksheet.Row(1).CellsUsed()
+                    .Select(cell => (Name: cell.GetString().Trim(), Column: cell.Address.ColumnNumber))
+                    .Where(header => header.Name.Length > 0)
+                    .ToArray();
+                var lastColumn = worksheet.LastColumnUsed()?.ColumnNumber() ?? 0;
+                var columnKeys = Enumerable.Range(1, lastColumn).Select(column => $"Column{column}").ToArray();
+                var formatted = new string[lastColumn];
+                var isQuantitySheet = IsQuantityCalculationSheet(worksheet.Name);
+                var priceColumns = new List<int>(3);
+                foreach (var label in new[] { "MSRP", "Price", "List Price" })
+                {
+                    var column = headers.FirstOrDefault(header => Eq(header.Name, label)).Column;
+                    if (column > 0)
+                        priceColumns.Add(column);
+                }
+
                 var rowIndex = 0;
                 foreach (var row in worksheet.RowsUsed().Skip(1))
                 {
@@ -117,32 +130,25 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                         cancellationToken.ThrowIfCancellationRequested();
 
                     var priceRow = new PriceRow { SheetName = worksheet.Name };
-                    var lastColumn = worksheet.LastColumnUsed()?.ColumnNumber() ??
-                                     (headers.Count == 0 ? 0 : headers.Max(h => h.Index));
-                    for (var col = 1; col <= lastColumn; col++)
+                    for (var index = 0; index < lastColumn; index++)
                     {
-                        priceRow.RawValues[$"Column{col}"] = row.Cell(col).GetFormattedString().Trim();
+                        formatted[index] = row.Cell(index + 1).GetFormattedString().Trim();
+                        priceRow.RawValues[columnKeys[index]] = formatted[index];
                     }
-                    foreach (var h in headers)
-                    {
-                        var header = h.Name.Trim();
-                        if (string.IsNullOrWhiteSpace(header))
-                            continue;
-                        priceRow.RawValues[header] = row.Cell(h.Index).GetFormattedString().Trim();
-                    }
+
+                    // Named headers override positional keys. Read from the buffer so a header named
+                    // "Column2" cannot corrupt a later alias for the physical second column.
+                    foreach (var header in headers)
+                        priceRow.RawValues[header.Name] = formatted[header.Column - 1];
+
                     priceRow.Sku = First(priceRow.RawValues, "SKU", "Sku", "Model #", "Part #", "Item #");
                     priceRow.PartName = First(priceRow.RawValues, "Part Name", "Name", "Model", "Product");
                     priceRow.Description = First(priceRow.RawValues, "Description", "Product Description", "Style");
                     // Read numeric price cells by value (locale-independent). Only text-typed cells fall
                     // back to string parsing; avoids mis-parsing currency on non-US Windows locales.
-                    priceRow.Price = null;
-                    foreach (var priceHeader in new[] { "MSRP", "Price", "List Price" })
+                    foreach (var column in priceColumns)
                     {
-                        var match = headers.FirstOrDefault(x =>
-                            string.Equals(x.Name.Trim(), priceHeader, StringComparison.OrdinalIgnoreCase));
-                        if (match is null)
-                            continue;
-                        var priceCell = row.Cell(match.Index);
+                        var priceCell = row.Cell(column);
                         if (priceCell.DataType == XLDataType.Number)
                         {
                             priceRow.Price = priceCell.GetValue<decimal>();
@@ -157,7 +163,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                     }
                     if (!string.IsNullOrWhiteSpace(priceRow.Sku) || !string.IsNullOrWhiteSpace(priceRow.PartName) ||
                         !string.IsNullOrWhiteSpace(priceRow.Description) ||
-                        IsQuantityCalculationSheet(worksheet.Name))
+                        isQuantitySheet)
                         result.Rows.Add(priceRow);
                 }
             }

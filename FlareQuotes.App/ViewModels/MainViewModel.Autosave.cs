@@ -212,11 +212,13 @@ public sealed partial class MainViewModel
             state.ManualUrlToolName, state.ManualUrlValue, state.ManualPhotoPath
         }.Any(value => !string.IsNullOrWhiteSpace(value));
 
-    private UnfinishedQuoteState CaptureUnfinishedQuoteState() => CaptureWorkflowState(_recallBaseline);
+    private UnfinishedQuoteState CaptureUnfinishedQuoteState() =>
+        CaptureWorkflowState(_recallBaseline, _validatePickerDimensions);
 
-    private UnfinishedQuoteState CaptureWorkflowState(QuotePriceSnapshot? baseline) => new()
+    private UnfinishedQuoteState CaptureWorkflowState(QuotePriceSnapshot? baseline, bool requirePickerDimensions = false) => new()
     {
         RecallBaseline = baseline,
+        RequirePickerDimensions = requirePickerDimensions,
         RawRequest = RawRequest,
         ProjectName = ProjectName,
         ClientName = ClientName,
@@ -285,6 +287,7 @@ public sealed partial class MainViewModel
             Model = state.Model;
             Size = state.Size;
             GlassHeight = state.GlassHeight;
+            ValidatePickerSelection(state.RequirePickerDimensions);
             FireplaceLocation = state.FireplaceLocation;
             FireplaceQuantity = state.FireplaceQuantity;
             DiscountPercentText = state.DiscountPercentText;
@@ -419,6 +422,7 @@ public sealed partial class MainViewModel
         public string Model { get; init; } = string.Empty;
         public string Size { get; init; } = string.Empty;
         public string GlassHeight { get; init; } = string.Empty;
+        public bool RequirePickerDimensions { get; init; }
         public string FireplaceLocation { get; init; } = string.Empty;
         public int FireplaceQuantity { get; init; } = 1;
         public string DiscountPercentText { get; init; } = string.Empty;

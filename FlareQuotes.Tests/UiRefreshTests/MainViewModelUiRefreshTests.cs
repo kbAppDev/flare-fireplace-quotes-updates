@@ -13,6 +13,300 @@ namespace FlareQuotes.Tests.UiRefreshTests;
 public sealed class MainViewModelUiRefreshTests
 {
     [Theory]
+    [InlineData("70 inches")]
+    [InlineData("70\"")]
+    [InlineData("70\u2033")]
+    [InlineData("70 ")]
+    [InlineData(" 70 in.")]
+    public void GlassChoiceAndStyleChangesPreserveValidTypedWidths(string width)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.Model = "Front Facing";
+        vm.Size = width;
+        Assert.Equal("70", Assert.Single(vm.WidthChoices, item => item.IsSelected).Value);
+        vm.ChooseGlassCommand.Execute("24");
+        Assert.Equal("70", vm.Size);
+        Assert.Equal("24", vm.GlassHeight);
+        vm.Size = width;
+        vm.ChooseIndoorStyleCommand.Execute(vm.IndoorStyles.Single(style => style.Key == "FS"));
+        Assert.Equal("70", vm.Size);
+        Assert.True(vm.CanGeneratePreview);
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.Equal("FS70H", Assert.Single(vm.Fireplaces).Model);
+    }
+
+    [Fact]
+    public void StylePickerOffersAllPricedFamiliesAndOnlyAvailableDimensions()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        var counts = new Dictionary<string, int>();
+        Assert.False(vm.HasWidthChoices);
+        Assert.False(vm.HasGlassChoices);
+        foreach (var group in vm.StyleGroups)
+        {
+            var combinations = 0;
+            foreach (var style in group.Styles)
+            {
+                vm.SelectedStyleGroup = group;
+                vm.ChooseIndoorStyleCommand.Execute(style);
+                Assert.Same(style, Assert.Single(vm.StyleGroups.SelectMany(g => g.Styles), item => item.IsSelected));
+                Assert.True(vm.HasWidthChoices, style.Model);
+                foreach (var width in vm.WidthChoices)
+                {
+                    vm.ChooseWidthCommand.Execute(width.Value);
+                    Assert.Equal(width.Value, vm.Size);
+                    Assert.Equal(width.Value, Assert.Single(vm.WidthChoices, item => item.IsSelected).Value);
+                    if (group.Name == "Traditional")
+                    {
+                        Assert.False(vm.HasGlassChoices);
+                        Assert.Empty(vm.GlassHeight);
+                        combinations++;
+                    }
+                    else
+                    {
+                        Assert.True(vm.HasGlassChoices, style.Model);
+                        foreach (var glass in vm.GlassChoices)
+                        {
+                            vm.ChooseGlassCommand.Execute(glass.Value);
+                            Assert.Equal(glass.Value, vm.GlassHeight);
+                            Assert.Equal(glass.Value, Assert.Single(vm.GlassChoices, item => item.IsSelected).Value);
+                            combinations++;
+                        }
+                    }
+                    Assert.True(vm.CanGeneratePreview, style.Model);
+                }
+                vm.ClearCurrentFireplaceCommand.Execute(null);
+            }
+            counts.Add(group.Name, combinations);
+        }
+        Assert.Equal(131, counts["Indoor"]);
+        Assert.Equal(2, counts["Passage"]);
+        Assert.Equal(4, counts["Traditional"]);
+        Assert.Equal(21, counts["Indoor/Outdoor"]);
+        Assert.Equal(50, counts["Vent Free"]);
+        Assert.Equal(96, counts["Large"]);
+    }
+
+    [Fact]
+    public async Task EveryPickerCombinationSavesAndPreviewsTheExact2027ModelAndPrice()
+    {
+        var path = Path.Join(AppContext.BaseDirectory, "LocalData", "pricing-2027.xlsx");
+        var settings = new MemorySettingsService();
+        await settings.SaveAsync(new AppSettings { PricingFile = path }, TestContext.Current.CancellationToken);
+        var prices = new FlareQuotes.Infrastructure.Excel.ClosedXmlPriceBookService();
+        var book = await prices.LoadAsync(path, TestContext.Current.CancellationToken);
+        var pdf = new TrackingPdfService();
+        var vm = CreateViewModel(new DefaultQuoteRequestParser(), new FeatureSelectionService(), prices,
+            new MediaSelectionService(), pdf, settings);
+        var combinations = new HashSet<(string Model, string Width, string Height)>();
+
+        // Price a separate quote per style so no quote contains more than 24 fireplaces.
+        foreach (var group in vm.StyleGroups)
+        {
+            foreach (var style in group.Styles)
+            {
+                vm.ClearCommand.Execute(null);
+                vm.SelectedStyleGroup = group;
+                vm.ChooseIndoorStyleCommand.Execute(style);
+                var expected = new List<(string Sku, string? Kit)>();
+                foreach (var width in vm.WidthChoices.Select(choice => choice.Value))
+                {
+                    vm.ChooseIndoorStyleCommand.Execute(style);
+                    vm.ChooseWidthCommand.Execute(width);
+                    foreach (var height in vm.GlassChoices.Select(choice => choice.Value).DefaultIfEmpty(""))
+                    {
+                        // Adding a fireplace resets the editor, including the active style.
+                        vm.ChooseIndoorStyleCommand.Execute(style);
+                        vm.ChooseWidthCommand.Execute(width);
+                        if (height.Length > 0)
+                            vm.ChooseGlassCommand.Execute(height);
+                        Assert.True(combinations.Add((style.Model, width, height)));
+                        Assert.True(vm.AddFireplaceCommand.CanExecute(null), $"{style.Model} {width}x{height}");
+                        vm.AddFireplaceCommand.Execute(null);
+                        var suffix = height switch { "24" => "H", "30" => "EH", _ => "" };
+                        var indoorSuffix = height switch { "16" => "R", "24" => "H", _ => "E" };
+                        var (model, sku) = style.Model switch
+                        {
+                            "FFPASS" => ("FFPASS", "DVPAFF"),
+                            "STPASS" or "STPASSOD" => (style.Model, "DVPAST"),
+                            "STOD" => ("STOD", $"DVST{width}{indoorSuffix}"),
+                            "Traditional Summit" => (style.Model, $"DVTRA{width}"),
+                            "Traditional Bonfire" => ($"TRA-BON-{width}", $"TRABON{width}"),
+                            "Four-Sided" => ($"FS{width}{(height == "16" ? "R" : suffix)}",
+                                             $"DVFS{width}{(height == "16" ? "R" : suffix)}"),
+                            _ when group.Name == "Large" => (style.Model, $"LDV{style.Key}{width}{suffix}"),
+                            _ when group.Name == "Vent Free" => ($"{style.Key}{width}{suffix}",
+                                                                 $"VF{style.Key[1..]}{width}{suffix}"),
+                            _ => ($"{style.Key}{width}{suffix}", $"DV{style.Key}{width}{indoorSuffix}")
+                        };
+                        var saved = vm.Fireplaces[expected.Count];
+                        Assert.Equal(model, saved.Model);
+                        Assert.Equal(width, saved.Size);
+                        Assert.Equal(height, saved.GlassHeight);
+                        // The catalog shortens 100 to 10 on the regular and extra-high outdoor kits.
+                        var kit = style.Model switch
+                        {
+                            "STPASSOD" => "ODPAST",
+                            "STOD" when width == "100" && height != "24" => $"ODDVST10{indoorSuffix}",
+                            "STOD" => "OD" + sku,
+                            _ => null
+                        };
+                        expected.Add((sku, kit));
+                    }
+                }
+
+                await vm.NextToPreviewCommand.ExecuteAsync(null);
+                Assert.True(vm.WorkflowStage == QuoteWorkflowStage.PdfPreview, $"{style.Model}: {vm.StatusMessage}");
+                var priced = Assert.IsType<PricedQuoteResult>(pdf.LastRequest?.Tag);
+                Assert.Equal(expected.Count, priced.Fireplaces.Count);
+                for (var i = 0; i < expected.Count; i++)
+                {
+                    var (sku, kit) = expected[i];
+                    var line = priced.Fireplaces[i].BaseLine;
+                    Assert.Equal(sku, line.Sku);
+                    var amount = Assert.Single(book.Rows, row => row.Sku == sku).Price;
+                    if (kit is not null)
+                        amount += Assert.Single(book.Rows, row => row.Sku == kit).Price;
+                    Assert.True(amount > 0m, sku);
+                    Assert.Equal(amount, line.Price);
+                }
+            }
+        }
+        Assert.Equal(304, combinations.Count);
+    }
+
+    [Theory]
+    [InlineData("Front Facing", "70")]
+    [InlineData("Large Right Corner", "140")]
+    [InlineData("Outdoor Vent Free See Through", "60")]
+    [InlineData("STOD", "50")]
+    [InlineData("Four-Sided", "80")]
+    public async Task PickerBlocksIncompleteConfigurationsUntilWidthAndHeightAreChosen(string model, string size)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        var style = vm.StyleGroups.SelectMany(group => group.Styles).Single(item => item.Model == model);
+        vm.ChooseIndoorStyleCommand.Execute(style);
+        Assert.False(vm.AddFireplaceCommand.CanExecute(null));
+        Assert.False(vm.CanGeneratePreview);
+        Assert.Equal("Choose a fireplace width", vm.ReadinessText);
+        vm.ChooseWidthCommand.Execute(size);
+        Assert.False(vm.NextToPreviewCommand.CanExecute(null));
+        Assert.False(vm.AddFireplaceCommand.CanExecute(null));
+        Assert.Equal("Choose a glass height", vm.ReadinessText);
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.Empty(vm.Fireplaces);
+        await vm.NextToPreviewCommand.ExecuteAsync(null);
+        Assert.Equal("Choose a glass height", vm.StatusMessage);
+        Assert.True(string.IsNullOrEmpty(vm.GeneratedPdfPath));
+        vm.ChooseGlassCommand.Execute("16");
+        Assert.True(vm.AddFireplaceCommand.CanExecute(null));
+        Assert.True(vm.CanGeneratePreview);
+        vm.GlassHeight = "32";
+        Assert.False(vm.CanGeneratePreview);
+        vm.ChooseGlassCommand.Execute("24");
+        Assert.True(vm.CanGeneratePreview);
+    }
+
+    [Fact]
+    public async Task ManualAndAutofilledModelsKeepOriginalRulesAfterUsingPicker()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.ChooseIndoorStyleCommand.Execute(vm.IndoorStyles.First());
+        Assert.False(vm.CanGeneratePreview);
+        vm.Model = "Front Facing";
+        Assert.False(vm.CanGeneratePreview);
+        vm.Model = "LC";
+        vm.Size = "70";
+        Assert.False(vm.CanGeneratePreview);
+        Assert.Equal("Choose a glass height", vm.ReadinessText);
+        vm.ClearCurrentFireplaceCommand.Execute(null);
+        vm.Model = "Front Facing";
+        Assert.True(vm.CanGeneratePreview);
+        vm.ChooseIndoorStyleCommand.Execute(vm.IndoorStyles.First());
+        vm.RawRequest = "Model: LDVLC140";
+        await vm.AutoFillCommand.ExecuteAsync(null);
+        Assert.Equal("Large Left Corner", vm.Model);
+        Assert.Equal("140", vm.Size);
+        Assert.True(vm.CanGeneratePreview);
+        vm.ChooseWidthCommand.Execute("160");
+        Assert.False(vm.CanGeneratePreview);
+        vm.ChooseGlassCommand.Execute("24");
+        Assert.True(vm.CanGeneratePreview);
+    }
+
+    [Fact]
+    public void PickerValidationClearsWhenSavingEditingAndRecallingQuotes()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.ChooseIndoorStyleCommand.Execute(vm.IndoorStyles.First());
+        vm.ChooseWidthCommand.Execute("70");
+        vm.ChooseGlassCommand.Execute("24");
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.True(vm.CanGeneratePreview);
+        var unit = Assert.Single(vm.Fireplaces);
+        vm.EditFireplaceCommand.Execute(unit);
+        vm.ChooseWidthCommand.Execute("60");
+        vm.GlassHeight = string.Empty;
+        Assert.False(vm.AddFireplaceCommand.CanExecute(null));
+        vm.ChooseGlassCommand.Execute("16");
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.True(vm.CanGeneratePreview);
+        Assert.Equal("60", Assert.Single(vm.Fireplaces).Size);
+        vm.ChooseIndoorStyleCommand.Execute(vm.IndoorStyles.First());
+        Assert.False(vm.AddFireplaceCommand.CanExecute(null));
+        vm.RecallQuoteCommand.Execute(new MainViewModel.LastQuoteSnapshot { Model = "Large Front Facing", Size = "120" });
+        Assert.True(vm.CanGeneratePreview);
+        vm.ChooseWidthCommand.Execute("140");
+        Assert.False(vm.CanGeneratePreview);
+        vm.ClearCommand.Execute(null);
+        vm.Model = "Large Front Facing";
+        vm.Size = "120";
+        Assert.True(vm.CanGeneratePreview);
+    }
+
+    [Fact]
+    public void PickerUpdatesFixedDimensionsAndNeverKeepsUnavailableChoices()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.ChooseIndoorStyleCommand.Execute(vm.IndoorStyles.Single(style => style.Key == "FF"));
+        vm.ChooseWidthCommand.Execute("25");
+        Assert.Equal("30", Assert.Single(vm.GlassChoices).Value);
+        Assert.Equal("30", vm.GlassHeight);
+        vm.ChooseWidthCommand.Execute("30");
+        Assert.Empty(vm.GlassHeight);
+        Assert.Equal(new[] { "16", "24" }, vm.GlassChoices.Select(choice => choice.Value));
+        vm.ChooseIndoorStyleCommand.Execute(vm.IndoorStyles.Single(style => style.Key == "RC"));
+        Assert.Equal("24", Assert.Single(vm.GlassChoices).Value);
+        Assert.Equal("24", vm.GlassHeight);
+        vm.ChooseIndoorStyleCommand.Execute(vm.IndoorStyles.Single(style => style.Key == "FS"));
+        Assert.Empty(vm.Size);
+        vm.ChooseWidthCommand.Execute("45");
+        Assert.Empty(vm.Size);
+        vm.ChooseWidthCommand.Execute("70");
+        Assert.Equal("24", vm.GlassHeight);
+        Assert.True(vm.CanGeneratePreview);
+    }
+
+    [Theory]
+    [InlineData("DVFS70EH", "Indoor", "Four-Sided", "70", "30")]
+    [InlineData("DVPAST", "Passage", "See Through", "30", "60")]
+    [InlineData("STPASSOD", "Indoor/Outdoor", "See Through Passage", "30", "60")]
+    [InlineData("TRABON46", "Traditional", "Bonfire", "46", "")]
+    [InlineData("VFRC50H", "Vent Free", "Right Corner", "50", "24")]
+    [InlineData("LDVDC140H", "Large", "Double Corner", "140", "24")]
+    public void ManualCodeSelectsCorrectStyleAndDimensionsOnReopen(string code, string category,
+        string name, string width, string height)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.Model = code;
+        vm.IsStylePickerOpen = true;
+        Assert.Equal(category, vm.SelectedStyleGroup.Name);
+        Assert.Equal(name, Assert.Single(vm.SelectedStyleGroup.Styles, style => style.IsSelected).Name);
+        Assert.Equal(width, Assert.Single(vm.WidthChoices, item => item.IsSelected).Value);
+        Assert.Equal(height, vm.GlassChoices.SingleOrDefault(item => item.IsSelected)?.Value ?? string.Empty);
+    }
+
+    [Theory]
     [InlineData("Front Facing", true)]
     [InlineData("Left Corner", true)]
     [InlineData("Right Corner", true)]
@@ -43,6 +337,44 @@ public sealed class MainViewModelUiRefreshTests
         reopened.ToggleFeatureCommand.Execute(Assert.Single(reopened.FilteredFeatureOptions, item => item.Key == "summer_kit"));
         reopened.AddFireplaceCommand.Execute(null);
         Assert.DoesNotContain(Assert.Single(reopened.Fireplaces).Features, item => item.Key == "summer_kit");
+    }
+
+    [Fact]
+    public async Task AutoFillExpandsWorkspaceWithoutLosingRequestOrDoubleCountingTheFirstFireplace()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        Assert.True(vm.IsQuoteEmpty);
+        Assert.False(vm.AddFireplaceCommand.CanExecute(null));
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.Empty(vm.Fireplaces);
+        const string text = "Model: DVFS70EH\nLocation: Atrium";
+        vm.RawRequest = text;
+        await vm.AutoFillCommand.ExecuteAsync(null);
+        Assert.True(vm.IsRequestCollapsed);
+        Assert.True(vm.HasCurrentCard);
+        Assert.False(vm.IsQuoteEmpty);
+        Assert.Contains("current fireplace", vm.ReadyToGenerateDetail);
+        vm.FireplaceQuantity = 2;
+        Assert.Equal("2", vm.FireplaceCountText);
+        vm.IsRequestCollapsed = false;
+        Assert.Equal(text, vm.RawRequest);
+        Assert.True(vm.CanGeneratePreview);
+        Assert.False(vm.ShowDiscountTerms);
+        vm.DiscountPercentText = "10";
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.True(vm.ShowDiscountTerms);
+        Assert.False(vm.HasCurrentCard);
+        Assert.Equal("2", vm.FireplaceCountText);
+        vm.Model = "Front Facing";
+        Assert.True(vm.HasCurrentCard);
+        Assert.Equal("NOT ADDED", vm.CurrentCardStatus);
+        Assert.Equal("2", vm.FireplaceCountText);
+        Assert.False(vm.CanGeneratePreview);
+        vm.ClearCommand.Execute(null);
+        Assert.True(vm.IsQuoteEmpty);
+        Assert.False(vm.ShowDiscountTerms);
+        Assert.False(vm.IsRequestCollapsed);
+        Assert.Equal("0", vm.FireplaceCountText);
     }
 
     [Fact]

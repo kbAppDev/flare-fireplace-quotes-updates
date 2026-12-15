@@ -105,8 +105,6 @@ public sealed partial class MainViewModel : ObservableObject
         _logger = logger;
         _settings = _settingsService.LoadAsync().GetAwaiter().GetResult();
 
-        CleanOldTemporaryQuotePdfs();
-
         AutoFillCommand = new AsyncRelayCommand(() => EditQuoteWhenIdleAsync(AutoFillAsync), () => CanEditQuote);
         ClearCommand = new RelayCommand(() => EditQuoteWhenIdle(Clear), () => CanEditQuote);
         RecallLastQuoteCommand = new RelayCommand(() => EditQuoteWhenIdle(RecallLastQuote), () => CanEditQuote);
@@ -141,30 +139,21 @@ public sealed partial class MainViewModel : ObservableObject
             new RelayCommand<UrlVerificationFireplaceCard>(SelectUrlVerificationFireplace,
                 card => card is not null && CanChangeSpecReview);
         AddManualUrlCommand = new RelayCommand(AddManualUrl, () => CanChangeSpecReview);
-        ChooseFourSidedWidthCommand = new RelayCommand<string>(width => EditQuoteWhenIdle(() =>
+        ChooseWidthCommand = new RelayCommand<string>(value => EditQuoteWhenIdle(() => ChooseDimension(value, true)), _ => CanEditQuote);
+        ChooseGlassCommand = new RelayCommand<string>(value => EditQuoteWhenIdle(() => ChooseDimension(value, false)), _ => CanEditQuote);
+        ChooseFourSidedWidthCommand = new RelayCommand<string>(value =>
         {
-            if (IsFourSided && FireplaceModelClassifier.IsFourSidedSize(width))
-            {
-                Model = "Four-Sided";
-                Size = width!;
-            }
-        }));
-        ChooseFourSidedHeightCommand = new RelayCommand<string>(height => EditQuoteWhenIdle(() =>
+            if (IsFourSided)
+                ChooseWidthCommand.Execute(value);
+        });
+        ChooseFourSidedHeightCommand = new RelayCommand<string>(value =>
         {
-            if (IsFourSided && FireplaceModelClassifier.IsFourSidedHeight(height))
-            {
-                Model = "Four-Sided";
-                GlassHeight = height!;
-            }
-        }));
+            if (IsFourSided)
+                ChooseGlassCommand.Execute(value);
+        });
         ChooseIndoorStyleCommand = new RelayCommand<IndoorStyleChoice>(
-            choice => EditQuoteWhenIdle(() =>
-            {
-                if (choice is null)
-                    return;
-                Model = choice.Model;
-                IsStylePickerOpen = false;
-            }), choice => choice is not null && CanEditQuote);
+            choice => EditQuoteWhenIdle(() => ChooseStyle(choice)), choice => choice is not null && CanEditQuote);
+        PropertyChanged += StylePickerPropertyChanged;
         RemoveSpecLinkCommand = new RelayCommand<UrlVerificationRowVm>(
             RemoveSpecLink,
             row => row?.SourceLink is { } link && SpecLinks.Contains(link) && CanChangeSpecReview);
@@ -177,7 +166,7 @@ public sealed partial class MainViewModel : ObservableObject
         SelectLeadTimeCommand = new RelayCommand<string>(
             value => EditQuoteWhenIdle(() => SelectLeadTime(value)), _ => CanEditQuote);
         AddFireplaceCommand = new RelayCommand(() => EditQuoteWhenIdle(AddFireplaceToQuote),
-            () => CanEditQuote && !HasInvalidCurrentDiscount);
+            () => CanEditQuote && !string.IsNullOrWhiteSpace(Model) && !HasInvalidCurrentDiscount && ModelPricingIssue.Length == 0);
         ClearCurrentFireplaceCommand = new RelayCommand(() => EditQuoteWhenIdle(ClearCurrentFireplaceInputs), () => CanEditQuote);
         DecreaseFireplaceQuantityCommand = new RelayCommand(
             () => EditQuoteWhenIdle(() => FireplaceQuantity--),
@@ -323,25 +312,6 @@ public sealed partial class MainViewModel : ObservableObject
         set => SetProperty(ref _installDate, value);
     }
 
-    public sealed record IndoorStyleChoice(string Model, string Key)
-    {
-        public string ImagePath => $"pack://application:,,,/Assets/UrlStyleCards/{Key}.png";
-    }
-
-    public IReadOnlyList<IndoorStyleChoice> IndoorStyles { get; } =
-    [
-        new("Front Facing", "FF"), new("See Through", "ST"), new("Left Corner", "LC"), new("Right Corner", "RC"),
-        new("Double Corner", "DC"), new("Room Definer", "RD"), new("Four-Sided", "FS"), new("Traditional Summit", "TR")
-    ];
-    public RelayCommand<string> ChooseFourSidedWidthCommand { get; }
-    public RelayCommand<string> ChooseFourSidedHeightCommand { get; }
-    public RelayCommand<IndoorStyleChoice> ChooseIndoorStyleCommand { get; }
-    private bool _isStylePickerOpen;
-    public bool IsStylePickerOpen
-    {
-        get => _isStylePickerOpen;
-        set => SetProperty(ref _isStylePickerOpen, value);
-    }
     public bool IsFourSided => FireplaceModelClassifier.IsFourSided(Model);
 
     public string Model
@@ -771,25 +741,18 @@ public sealed partial class MainViewModel : ObservableObject
             return parts.Count == 0 ? "None selected" : string.Join(", ", parts);
         }
     }
-    public string FeatureDropdownButtonText =>
-        IsFourSided ? SelectedFeatures.Count == 0 ? "Select" : $"{SelectedFeatures.Count} selected"
-                    : SelectedFeatures.Count == 0 ? "Select Additional Features" : $"{SelectedFeatures.Count} feature(s) selected";
-    public string ClassicMediaDropdownButtonText =>
-        ClassicMediaChoice is null ? IsFourSided ? "Select" : "Select Included Classic Media" : ClassicMediaChoice.DisplayName;
-    public string AdditionalClassicMediaDropdownButtonText =>
-        SelectedAdditionalClassicMedia.Count == 0
-            ? IsFourSided ? "Select" : "Select Additional Classic Media"
-            : $"{SelectedAdditionalClassicMedia.Count} additional classic selected";
-    public string PremiumMediaDropdownButtonText => SelectedPremiumMedia.Count == 0
-                                                        ? IsFourSided ? "Select" : "Select Premium Media"
-                                                        : $"{SelectedPremiumMedia.Count} premium media selected";
+    private static string PickerCount(int count) => count == 0 ? "None" : $"{count} selected";
+    public string FeatureDropdownButtonText => PickerCount(SelectedFeatures.Count);
+    public string ClassicMediaDropdownButtonText => ClassicMediaChoice?.DisplayName ?? "Choose one";
+    public string AdditionalClassicMediaDropdownButtonText => PickerCount(SelectedAdditionalClassicMedia.Count);
+    public string PremiumMediaDropdownButtonText => PickerCount(SelectedPremiumMedia.Count);
     public string CurrentFireplaceLeadTimePreview => $"Lead time for this fireplace: {LeadTime}";
     public string CurrentFireplaceHeading => IsFourSided ? "Four-Sided  \u00b7  RGB LEDs included"
                                                 : DetectType(Model, Size) == FireplaceType.Traditional
                                                 ? TraditionalFireplaceModel.IsBonfire(Model)
                                                       ? "Traditional Bonfire"
                                                       : "Traditional Summit"
-                                                : "Current fireplace";
+                                                : HasSelectedStyle ? SelectedStyleName : "Current fireplace";
     public string LeadTimeDropdownButtonText => string.IsNullOrWhiteSpace(LeadTime) ? "Select Lead Time" : LeadTime;
     public string FireplaceQuoteSummary =>
         Fireplaces.Count == 0 ? "No fireplaces added yet."
@@ -1003,6 +966,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task AutoFillAsync()
     {
+        if (string.IsNullOrWhiteSpace(RawRequest))
+        {
+            IsRequestCollapsed = false;
+            return;
+        }
+        ValidatePickerSelection(false);
         var parsed = _parser.Parse(RawRequest);
         FireplaceQuantity = 1;
         DiscountPercentText = string.Empty;
@@ -1015,6 +984,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (IsDiscontinuedCommercialModel(parsed.Model))
         {
+            IsRequestCollapsed = false;
             Model = Size = GlassHeight = FireplaceLocation = string.Empty;
             LeadTime = "3-5 Business Days";
             ClearFeatureSelections();
@@ -1061,6 +1031,11 @@ public sealed partial class MainViewModel : ObservableObject
                 ClassicMediaChoice = ClassicMediaOptions.FirstOrDefault(x => x.Key == media.Key);
         }
         var selectionCount = SelectedFeatures.Count + SelectedPremiumMedia.Count + (ClassicMediaChoice is null ? 0 : 1);
+        IsRequestCollapsed = ModelPricingIssue.Length == 0 &&
+                             (!string.IsNullOrWhiteSpace(Model) || !string.IsNullOrWhiteSpace(ProjectName) ||
+                              !string.IsNullOrWhiteSpace(ClientName) || !string.IsNullOrWhiteSpace(Email));
+        if (IsRequestCollapsed)
+            IsStylePickerOpen = string.IsNullOrWhiteSpace(Model);
         StatusMessage = ModelPricingIssue is { Length: > 0 } issue ? issue
                         : selectionCount == 0 ? "Auto-fill complete. Manual selections remain available."
                                             : $"Auto-fill complete. Auto-selected {selectionCount} selection(s).";
@@ -1118,8 +1093,18 @@ public sealed partial class MainViewModel : ObservableObject
         return Regex.IsMatch((value ?? string.Empty).Trim(), @"^\d{5}(?:-\d{4})?$");
     }
 
+    private bool _isRequestCollapsed;
+    public bool IsRequestCollapsed
+    {
+        get => _isRequestCollapsed;
+        set => SetProperty(ref _isRequestCollapsed, value);
+    }
+
     private void Clear()
     {
+        ValidatePickerSelection(false);
+        IsRequestCollapsed = false;
+        IsStylePickerOpen = false;
         SetRecallBaseline(null);
         _useCompletedQuoteForMessages = false;
         EndFireplaceEdit();
@@ -2923,14 +2908,14 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var term = (FeatureSearch ?? string.Empty).Trim();
         FilteredFeatureOptions.Clear();
-        foreach (var option in AllFeatureOptions.Where(x => Matches(x.DisplayName, term)))
+        foreach (var option in AllFeatureOptions.Where(x => Matches(x.SearchText, term)))
             FilteredFeatureOptions.Add(option);
     }
     private void ApplyClassicMediaFilter()
     {
         var term = (ClassicMediaSearch ?? string.Empty).Trim();
         FilteredClassicMediaOptions.Clear();
-        foreach (var option in ClassicMediaOptions.Where(x => Matches(x.Label, term) || Matches(x.DisplayName, term))
+        foreach (var option in ClassicMediaOptions.Where(x => Matches(x.SearchText, term))
                      .OrderBy(x => x.Label))
             FilteredClassicMediaOptions.Add(option);
     }
@@ -2943,7 +2928,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         foreach (var option in AdditionalClassicMediaOptions
                      .Where(x => !string.Equals(x.Key, includedKey, StringComparison.OrdinalIgnoreCase))
-                     .Where(x => Matches(x.Label, term) || Matches(x.DisplayName, term))
+                     .Where(x => Matches(x.SearchText, term))
                      .OrderBy(x => x.Label))
             FilteredAdditionalClassicMediaOptions.Add(option);
     }
@@ -2951,7 +2936,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var term = (PremiumMediaSearch ?? string.Empty).Trim();
         FilteredPremiumMediaOptions.Clear();
-        foreach (var option in AllPremiumMediaOptions.Where(x => Matches(x.Label, term) || Matches(x.DisplayName, term))
+        foreach (var option in AllPremiumMediaOptions.Where(x => Matches(x.SearchText, term))
                      .OrderBy(x => x.Label))
             FilteredPremiumMediaOptions.Add(option);
     }
@@ -3172,7 +3157,12 @@ public sealed partial class MainViewModel : ObservableObject
     }
     private void AddFireplaceToQuote()
     {
-        var modelIssue = ConfigurationIssue(Model, Size, GlassHeight);
+        if (string.IsNullOrWhiteSpace(Model))
+        {
+            StatusMessage = "Choose a style or enter a model code.";
+            return;
+        }
+        var modelIssue = _pickerDimensionIssue.Length > 0 ? _pickerDimensionIssue : ConfigurationIssue(Model, Size, GlassHeight);
         if (modelIssue.Length > 0)
         {
             StatusMessage = modelIssue;
@@ -3233,6 +3223,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
     private void ClearCurrentFireplaceInputs()
     {
+        ValidatePickerSelection(false);
         var canceledEdit = IsEditingFireplace;
         EndFireplaceEdit();
         Model = Size = GlassHeight = FireplaceLocation = string.Empty;
@@ -3281,6 +3272,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (fireplace is null)
             return;
 
+        ValidatePickerSelection(false);
         _editingFireplace = fireplace;
         OnPropertyChanged(nameof(IsEditingFireplace));
         OnPropertyChanged(nameof(AddFireplaceButtonText));
@@ -3389,6 +3381,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         get
         {
+            if (_pickerDimensionIssue.Length > 0)
+                return _pickerDimensionIssue;
             if (!string.IsNullOrWhiteSpace(Model) && ConfigurationIssue(Model, Size, GlassHeight) is { Length: > 0 } issue)
                 return issue;
             return Fireplaces.Select(fireplace => ConfigurationIssue(fireplace.Model, fireplace.Size, fireplace.GlassHeight))
@@ -3398,7 +3392,8 @@ public sealed partial class MainViewModel : ObservableObject
     public bool CanGeneratePreview => CanEditQuote && !IsEditingFireplace && !HasPendingNewFireplace && !HasInvalidDiscount &&
                                       ModelPricingIssue.Length == 0 &&
                                       (Fireplaces.Count > 0 || !string.IsNullOrWhiteSpace(Model));
-    public string ReadinessText => HasPreviewProblem ? "Quote needs attention"
+    public string ReadinessText => _pickerDimensionIssue.Length > 0 ? _pickerDimensionIssue
+                                       : HasPreviewProblem ? "Quote needs attention"
                                        : ModelPricingIssue == FireplaceModelClassifier.FourSidedPricingMessage ? "Check Four-Sided dimensions"
                                        : ModelPricingIssue == FireplaceModelClassifier.UnknownModelMessage ? "Enter a recognized fireplace model"
                                        : HasInvalidDiscount ? "Correct the fireplace discount to continue"
@@ -3409,16 +3404,24 @@ public sealed partial class MainViewModel : ObservableObject
                                        : CanGeneratePreview ? "Draft ready to preview"
                                                             : "Add a fireplace to continue";
     public string ReadyToGenerateDetail =>
-        ModelPricingIssue is { Length: > 0 } issue ? issue
+        _pickerDimensionIssue.Length > 0 ? "Select a size below the model or enter it directly."
+        : ModelPricingIssue is { Length: > 0 } issue ? issue
         : HasInvalidDiscount ? DiscountValidationMessage
         : HasDiscontinuedCommercialSelection ? "Remove the discontinued Commercial fireplace"
-        : IsEditingFireplace ? "Save the fireplace currently being edited"
-        : HasPendingNewFireplace ? "Add the current fireplace to the quote"
-        : IsFourSided && CanGeneratePreview ? CurrentFireplaceLabel
+        : IsEditingFireplace ? "The saved card stays unchanged until you save."
+        : HasPendingNewFireplace ? "Choose Add Fireplace or Clear current."
+        : HasCurrentCard && !HasFireplacesOnQuote ? "Preview includes the current fireplace."
         : TotalSavedFireplaceQuantity == 1 ? "1 fireplace on quote"
         : TotalSavedFireplaceQuantity > 1 ? $"{TotalSavedFireplaceQuantity} fireplaces on quote"
-                               : "Add at least one fireplace";
-    public string FireplaceCountText => TotalSavedFireplaceQuantity.ToString();
+                               : "Choose a style or enter a model code.";
+    // The first fireplace can be previewed without first saving it as a separate row.
+    public bool HasCurrentCard => !string.IsNullOrWhiteSpace(Model) && !IsEditingFireplace;
+    public bool IsQuoteEmpty => !HasFireplacesOnQuote && !HasCurrentCard;
+    public string CurrentCardStatus => HasFireplacesOnQuote ? "NOT ADDED" : "CURRENT FIREPLACE";
+    public string FireplaceCountText => (HasCurrentCard && !HasFireplacesOnQuote
+        ? FireplaceQuantity : TotalSavedFireplaceQuantity).ToString();
+    public bool ShowDiscountTerms => !string.IsNullOrWhiteSpace(DiscountPercentText) ||
+                                     !string.IsNullOrWhiteSpace(DiscountTerms) || Fireplaces.Any(fp => fp.HasDiscount);
     private int TotalSavedFireplaceQuantity => Fireplaces.Sum(fireplace => Math.Max(1, fireplace.Quantity));
     private void UpdateStatusForManualSelection()
     {
@@ -3482,6 +3485,11 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(ReadinessText));
         OnPropertyChanged(nameof(ReadyToGenerateDetail));
         OnPropertyChanged(nameof(FireplaceCountText));
+        OnPropertyChanged(nameof(HasCurrentCard));
+        OnPropertyChanged(nameof(CurrentCardStatus));
+        OnPropertyChanged(nameof(IsQuoteEmpty));
+        OnPropertyChanged(nameof(ShowDiscountTerms));
+        AddFireplaceCommand?.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(HasInvalidDiscount));
         OnPropertyChanged(nameof(DiscountValidationMessage));
         OnPropertyChanged(nameof(CanCreateGmailDraft));
@@ -3740,7 +3748,7 @@ public sealed partial class MainViewModel : ObservableObject
         return cleaned.Length > 80 ? cleaned[..80].Trim() : cleaned;
     }
 
-    private static void CleanOldTemporaryQuotePdfs()
+    internal static void CleanOldTemporaryQuotePdfs()
     {
         try
         {
@@ -4189,6 +4197,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ClearQuoteAfterSuccessfulEmail()
     {
+        ValidatePickerSelection(false);
         SetRecallBaseline(null);
         EndFireplaceEdit();
         RawRequest = ProjectName = ClientName = Email = Phone = Postal = InstallDate = Model = Size = GlassHeight =
@@ -4237,6 +4246,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        ValidatePickerSelection(false);
         RawRequest = snapshot.RawRequest;
         ProjectName = snapshot.ProjectName;
         ClientName = snapshot.ClientName;
@@ -4364,7 +4374,22 @@ public sealed class SelectableFeatureOption : ObservableObject
         Key = option.Key;
         DisplayName = option.DisplayName;
         PdfDescription = option.PdfDescription;
+        SearchText = $"{Category} {DisplayName} {string.Join(" ", option.Aliases)}";
     }
+    public string SearchText { get; }
+    public string PickerLabel => DisplayName.Replace(" Traditional", string.Empty, StringComparison.Ordinal);
+    public string Category => Key switch
+    {
+        "summit_burner" or "double_glass" or "safety_screen" => "Burner and safety barrier",
+        "reflective_black_back" or "reflective_black_sides" or "rgb_leds" => "Panels and lighting",
+        "passive_heat_flex" or "active_heat_flex" or "heat_release_louver" => "Heat release",
+        "power_vent" or "air_intake_louver" or "summer_kit" => "Venting and airflow",
+        "analog_wall_timer" => "Controls",
+        "reflective_black_interior" => "Reflective interior",
+        _ when Key.StartsWith("offset_", StringComparison.Ordinal) => "Offset brick",
+        _ when Key.StartsWith("herringbone_", StringComparison.Ordinal) => "Herringbone brick",
+        _ => "Other features"
+    };
     public string Key
     {
         get;
@@ -4392,7 +4417,17 @@ public sealed class SelectableMediaOption : ObservableObject
         Label = option.Label;
         DisplayName = option.DisplayName;
         CalculationGroup = option.CalculationGroup;
+        SearchText = $"{Category} {Label} {DisplayName} {string.Join(" ", option.Aliases)}";
     }
+    public string SearchText { get; }
+    public string PickerLabel => Label;
+    public string Category => CalculationGroup switch
+    {
+        "fireglass" or "raindrop_diamonds" => "Glass and diamonds",
+        "ceramic_pebbles" or "premium_stones" => "Stones and pebbles",
+        "stone_uniform_2" or "stone_uniform_4" or "stone_mixed" => "Stone balls",
+        _ => "Logs, branches and embers"
+    };
     public string Key
     {
         get;

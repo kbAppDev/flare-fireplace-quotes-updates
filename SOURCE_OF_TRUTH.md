@@ -1,6 +1,6 @@
 # Flare Fireplace Quotes Source of Truth
 
-Version: **1.72.0** (Four-Sided indoor quoting)
+Version: **1.73.0** (Quote workspace and pricing performance)
 
 Repository: `kbAppDev/flare-fireplace-quotes-updates`
 
@@ -26,6 +26,8 @@ THIRD-PARTY-NOTICES.md
 The pinned `flare-quotes-v2-latest.json` file is mandatory-signed updater metadata. The automated workflow creates it
 from the final installer's exact version, release URL, byte size, and SHA-256, verifies the signature and assets in
 a draft release, and only then publishes. The v1 file remains solely to bootstrap existing v1.6.8 installations.
+
+v1.73.0 adds the family and dimension picker alongside typed model entry. The first unsaved fireplace is already part of a single-fireplace preview. Additional fireplaces remain pending until added. The price loader reads each formatted cell once and retains the workbook snapshot and cache checks. The 2027 price tables and signed updater policy are unchanged.
 
 v1.72.0 uses the active indoor workbook for the exact Four-Sided DVFS, DGFS and SUM SKUs. The 2027 customer MSRP reference is the January Indoor book, pages 27–29. RGB LEDs are included. The standard indoor width rules apply to media because the book has no separate Four-Sided media table. Four-Sided links are limited to CAD, SketchUp, dimensions and wood and metal framing guides. Only the matched dimensions sheet is linked on the PDF. FS100H uses a lowercase .pdf extension. No generic product or feature links are assigned. The desktop app checks the two public framing PDF headers when preparing link review, without transmitting customer details. It leaves out unavailable PDFs without blocking pricing or other links.
 
