@@ -12,6 +12,29 @@ namespace FlareQuotes.Tests.UiRefreshTests;
 
 public sealed class MainViewModelUiRefreshTests
 {
+    [Theory]
+    [InlineData("70 inches")]
+    [InlineData("70\"")]
+    [InlineData("70\u2033")]
+    [InlineData("70 ")]
+    [InlineData(" 70 in.")]
+    public void GlassChoiceAndStyleChangesPreserveValidTypedWidths(string width)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.Model = "Front Facing";
+        vm.Size = width;
+        Assert.Equal("70", Assert.Single(vm.WidthChoices, item => item.IsSelected).Value);
+        vm.ChooseGlassCommand.Execute("24");
+        Assert.Equal("70", vm.Size);
+        Assert.Equal("24", vm.GlassHeight);
+        vm.Size = width;
+        vm.ChooseIndoorStyleCommand.Execute(vm.IndoorStyles.Single(style => style.Key == "FS"));
+        Assert.Equal("70", vm.Size);
+        Assert.True(vm.CanGeneratePreview);
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.Equal("FS70H", Assert.Single(vm.Fireplaces).Model);
+    }
+
     [Fact]
     public void StylePickerOffersAllPricedFamiliesAndOnlyAvailableDimensions()
     {

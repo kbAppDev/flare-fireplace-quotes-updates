@@ -144,10 +144,15 @@ public sealed partial class MainViewModel
         ApplyPickerSelection(_activeStyle, width ? value : Size, width ? GlassHeight : value);
     }
 
+    private static string PickerWidth(string? value) =>
+        Regex.Match(value ?? string.Empty, @"^\s*(\d+)\s*(?:""|\u2033|in\.?|inches)?\s*$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Groups[1].Value;
+
     private void ApplyPickerSelection(IndoorStyleChoice style, string width, string height)
     {
         // Keep compatible dimensions between styles and fill only fixed dimensions.
         // Set the style label before the dimensions to detach any previously pasted SKU.
+        width = PickerWidth(width);
         var widths = AvailableWidths(style);
         width = widths.Length == 1 ? widths[0] : widths.Contains(width) ? width : string.Empty;
         var heights = AvailableHeights(style, width);
@@ -197,8 +202,7 @@ public sealed partial class MainViewModel
         if (args.PropertyName is not (nameof(Model) or nameof(Size) or nameof(GlassHeight)))
             return;
 
-        var width = Regex.Match(Size ?? string.Empty, @"^\s*(\d+)\s*(?:""|\u2033|in\.?|inches)?\s*$",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Groups[1].Value;
+        var width = PickerWidth(Size);
         var style = ResolvePickerStyle();
         if (style != _activeStyle)
         {
