@@ -41,14 +41,32 @@ public sealed class MediaSelectionService : IMediaSelectionService
             .ToList();
     }
 
-    public IReadOnlyList<MediaOption> DetectFromText(string rawText, FireplaceType type)
+    public IReadOnlyList<MediaOption> GetPremiumMedia(FireplaceType type, string? model)
+    {
+        var options = GetPremiumMedia(type);
+        return FireplaceModelClassifier.IsFourSided(model)
+            ? options.Where(option => !option.CalculationGroup.StartsWith("traditional_", StringComparison.Ordinal)).ToList()
+            : options;
+    }
+
+    public IReadOnlyList<MediaOption> DetectFromText(string rawText, FireplaceType type) =>
+        DetectFromText(rawText, type, null);
+
+    public IReadOnlyList<MediaOption> DetectFromText(string rawText, FireplaceType type, string? model)
     {
         var haystack = Normalize(rawText);
         if (string.IsNullOrWhiteSpace(haystack))
             return [];
 
+        if (FireplaceModelClassifier.IsFourSided(model))
+        {
+            // Summit includes its own Driftwood burner logs. An extra log set must be requested separately.
+            haystack = Regex.Replace(haystack,
+                @"\b(?:summit(?: burner)?(?: with)?(?: elevated)? driftwood|driftwood summit|driftwood in log)\b", " ");
+        }
+
         return GetClassicMedia(type)
-            .Concat(GetPremiumMedia(type))
+            .Concat(GetPremiumMedia(type, model))
             .Where(option =>
                        option.Aliases.Any(alias => Regex.IsMatch(haystack, $@"\b{Regex.Escape(Normalize(alias))}\b",
                                                                  RegexOptions.IgnoreCase)))

@@ -157,11 +157,14 @@ public sealed class QuestPdfQuotePdfService : IQuotePdfService
 
                     col.Item().PaddingTop(8).Element(c => IncludedParagraph(c, new[] { fireplace }, request));
 
+                    // Shared features have their own fallback links. Keep those off Four-Sided pages too.
+                    var fourSided = FireplaceModelClassifier.IsFourSidedQuote(fireplace);
                     var optionalRows =
                         fireplace.OptionalFeatures
-                            .Select(line => new OptionalPdfRow(PdfFeatureName(line.Feature), line.Description,
-                                                               Math.Max(1, line.Quantity), line.Price,
-                                                               FeaturePdfUrl(line, resourceLinkSet)))
+                            .Select(line => new OptionalPdfRow(
+                                fourSided && IsDoubleGlass(line) ? "Passive Double Glass" : PdfFeatureName(line.Feature),
+                                line.Description, Math.Max(1, line.Quantity), line.Price,
+                                fourSided ? string.Empty : FeaturePdfUrl(line, resourceLinkSet)))
                             .ToList();
 
                     if (optionalRows.Count > 0)
@@ -383,10 +386,27 @@ public sealed class QuestPdfQuotePdfService : IQuotePdfService
         return "Classic Media";
     }
 
+    private static bool IsDoubleGlass(PriceLine line) =>
+        line.Sku.StartsWith("DGFS", StringComparison.OrdinalIgnoreCase) ||
+        line.Feature.Contains("Double Glass", StringComparison.OrdinalIgnoreCase);
+
     private static IncludedCopy IncludedText(PricedFireplaceQuote fp, QuoteRequest request)
     {
         var media =
             IncludedClassicMediaText(fp.ClassicMediaDisplay, request.ClassicMedia.FirstOrDefault()?.DisplayName);
+
+        if (FireplaceModelClassifier.IsFourSidedQuote(fp))
+        {
+            var screens = fp.OptionalFeatures.Any(IsDoubleGlass) ? string.Empty : "Invisible Mesh Safety Screens, ";
+            var powerVented = fp.OptionalFeatures.Any(line =>
+                line.Sku.Equals("100IPV", StringComparison.OrdinalIgnoreCase) ||
+                line.Feature.Equals("Power Vent", StringComparison.OrdinalIgnoreCase));
+            var adapter = powerVented ? "5 x 8" : "8 x 11";
+            return new IncludedCopy(
+                "Included With Your Four-Sided Fireplace: ",
+                $"Power Adapter, Wall Switch, SIT ProFlame II Remote, {media}, RGB LEDs, {screens}" +
+                $"and {adapter} Vent Adapter. Free shipping on qualifying U.S. shipments. Liftgate fees may apply.");
+        }
 
         // OD/IO included copy guard
         if (IsIndoorOutdoorSeeThroughIncludedCopy(fp))
@@ -610,14 +630,22 @@ public sealed class QuestPdfQuotePdfService : IQuotePdfService
     private static ResourceLinkSet? ResolvePageResourceLinkSet(IReadOnlyList<ResourceLinkSet>? sets,
                                                                PricedFireplaceQuote fireplace, int pageIndex)
     {
-        if (sets is not null && pageIndex >= 0 && pageIndex < sets.Count)
+        if (FireplaceModelClassifier.IsFourSidedQuote(fireplace))
+            return null;
+
+        if (sets is not null && pageIndex >= 0 && pageIndex < sets.Count &&
+            !FireplaceModelClassifier.IsFourSided(sets[pageIndex].ModelNumber))
             return sets[pageIndex];
 
-        return FindMatchingResourceLinkSet(sets, fireplace);
+        return FindMatchingResourceLinkSet(
+            sets?.Where(set => !FireplaceModelClassifier.IsFourSided(set.ModelNumber)).ToList(), fireplace);
     }
 
     private static string FireplacePdfUrl(ResourceLinkSet? set, PricedFireplaceQuote fp)
     {
+        if (FireplaceModelClassifier.IsFourSidedQuote(fp))
+            return string.Empty;
+
         return FirstValidUrl(fp.BaseLine.Url,
                              PreferredResourceUrl(set, "Product Sheet", "Product", "3-Part Spec", "Specification",
                                                   "Spec", "Dimension File", "Dimensions", "Framing Guide",

@@ -339,6 +339,9 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         var model = request.Model ?? string.Empty;
         var size = request.Size ?? string.Empty;
         var glassHeight = request.GlassHeight ?? string.Empty;
+        if (!FireplaceModelClassifier.IsFourSided(model) && FireplaceModelClassifier.FindFourSidedModel(model).Length > 0)
+            return new PriceBookMatch { Found = false, Reason = FireplaceModelClassifier.FourSidedPricingMessage };
+
         var row = FindFeatureRow(workbook, DetectType(model, size), model, size, glassHeight, feature.DisplayName);
         return row is null ? new PriceBookMatch { Found = false, Reason = $"No row found for {feature.DisplayName}" }
                            : new PriceBookMatch { Found = true, Row = row, Reason = "Matched" };
@@ -389,6 +392,14 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             var inputModel = FireplaceModelClassifier.NormalizeCatalogModel(input.Model);
             var inputSize = input.Size ?? string.Empty;
             var inputGlassHeight = input.GlassHeight ?? string.Empty;
+            var fourSided = FireplaceModelClassifier.IsFourSided(inputModel);
+            if (fourSided && (input.Type is not (FireplaceType.Unknown or FireplaceType.Indoor) ||
+                              !ResolveFourSidedDimensions(inputModel, ref inputSize, ref inputGlassHeight)))
+            {
+                result.Success = false;
+                result.Message += $"{BuildLabel(input)}. {FireplaceModelClassifier.FourSidedPricingMessage} ";
+                continue;
+            }
             // block invalid Large See Through resource links
             if (IsInvalidLargeSeeThroughModel(inputModel, inputSize))
             {
@@ -414,6 +425,9 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             var modelNumber = FirstNonBlank(
                 ResolveModelNumber(workbook, type, inputModel, inputSize, inputGlassHeight),
                 BuildModelNumber(type, inputModel, inputSize, inputGlassHeight));
+            var description = baseRow?.Description ?? BuildDescription(type, inputModel, inputSize, inputGlassHeight);
+            if (fourSided)
+                description += " - RGB LEDs included";
             var priced = new PricedFireplaceQuote
             {
                 FireplaceLabel = BuildLabel(input),
@@ -425,7 +439,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                 Size = inputSize,
                 GlassHeight = inputGlassHeight,
                 ModelNumber = modelNumber,
-                Description = baseRow?.Description ?? BuildDescription(type, inputModel, inputSize, inputGlassHeight),
+                Description = description,
                 Quantity = fireplaceQuantity,
                 DiscountPercent = input.DiscountPercent,
                 DiscountEligibleMsrp = (baseRow?.Price ?? 0m) * fireplaceQuantity,
@@ -437,20 +451,22 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                     new PriceLine
                     {
                         Feature = "Fireplace",
-                        Description = baseRow?.Description ??
-                                                  BuildDescription(type, inputModel, inputSize, inputGlassHeight),
+                        Description = description,
                         Sku = FirstNonBlank(baseRow?.Sku, modelNumber),
                         Price = completeBasePrice,
                         SourceSheet = baseRow?.SheetName ?? string.Empty,
-                        Url = PriceLineUrl(baseRow)
+                        Url = fourSided ? string.Empty : PriceLineUrl(baseRow)
                     }
             };
 
             foreach (var feature in input.Features)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                // RGB is standard on Four-Sided, including on imported or restored selections.
+                if (fourSided && (Eq(feature.Key, "rgb_leds") || Normalize(feature.DisplayName).Contains("rgb")))
+                    continue;
                 // skip manual Outdoor Kit optional feature
-                if (IsOutdoorKitFeature($"{feature.Key} {feature.DisplayName} {feature.PdfDescription}"))
+                if (!fourSided && IsOutdoorKitFeature($"{feature.Key} {feature.DisplayName} {feature.PdfDescription}"))
                     continue;
                 if (IsDoubleCorner(inputModel, inputSize, inputGlassHeight) &&
                     IsReflectiveSidesFeature(feature.DisplayName))
@@ -470,14 +486,17 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                     if (normalizedFeature.Contains("safety screen"))
                         featureDescription = OutdoorVentFreeScreenDescription(type, inputModel);
                 }
+                var featureName = CanonicalFeatureName(feature.DisplayName);
+                if (fourSided && featureName == "Double Glass")
+                    featureName = "Passive Double Glass";
                 priced.OptionalFeatures.Add(new PriceLine
                 {
-                    Feature = CanonicalFeatureName(feature.DisplayName),
+                    Feature = featureName,
                     Description = featureDescription,
                     Sku = row?.Sku ?? string.Empty,
                     Price = row?.Price,
                     SourceSheet = row?.SheetName ?? string.Empty,
-                    Url = PriceLineUrl(row)
+                    Url = fourSided ? string.Empty : PriceLineUrl(row)
                 });
             }
 
@@ -520,7 +539,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                         Quantity = quantity,
                         Price = row?.Price is null ? null : row.Price.Value * quantity,
                         SourceSheet = row?.SheetName ?? string.Empty,
-                        Url = PriceLineUrl(row)
+                        Url = fourSided ? string.Empty : PriceLineUrl(row)
                     });
             }
 
@@ -556,7 +575,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
     public async Task<IReadOnlyList<ResourceLinkSet>> ResolveResourceLinksAsync(
         QuoteRequest request, string pricingPath, CancellationToken cancellationToken = default)
     {
-        var workbook = await LoadResourceWorkbookAsync(pricingPath, cancellationToken).ConfigureAwait(false);
+        PriceBookWorkbook? workbook = null;
         IEnumerable<FireplaceQuote> fireplaceInputs =
             request.Fireplaces.Count > 0 ? request.Fireplaces : new List<FireplaceQuote> { ToFireplace(request) };
         var results = new List<ResourceLinkSet>();
@@ -567,6 +586,21 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             var inputModel = input.Model ?? string.Empty;
             var inputSize = input.Size ?? string.Empty;
             var inputGlassHeight = input.GlassHeight ?? string.Empty;
+            // Keep PDF page and review-card indices aligned, without any website or fallback URLs.
+            if (FireplaceModelClassifier.IsFourSided(inputModel) ||
+                FireplaceModelClassifier.FindFourSidedModel(inputModel).Length > 0)
+            {
+                results.Add(new ResourceLinkSet
+                {
+                    ModelNumber = ResolveFourSidedDimensions(inputModel, ref inputSize, ref inputGlassHeight)
+                        ? BuildModelNumber(FireplaceType.Indoor, inputModel, inputSize, inputGlassHeight)
+                        : inputModel,
+                    FireplaceLocation = input.FireplaceLocation?.Trim() ?? string.Empty
+                });
+                continue;
+            }
+
+            workbook ??= await LoadResourceWorkbookAsync(pricingPath, cancellationToken).ConfigureAwait(false);
             // block invalid Large See Through resource links
             if (IsInvalidLargeSeeThroughModel(inputModel, inputSize))
                 continue;
@@ -1214,6 +1248,17 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
     }
 
 
+    private static bool ResolveFourSidedDimensions(string model, ref string size, ref string height)
+    {
+        if (!FireplaceModelClassifier.TryDecodeFourSided(model, out var modelSize, out var modelHeight))
+            return false;
+
+        size = string.IsNullOrWhiteSpace(size) ? modelSize : Digits(size);
+        height = string.IsNullOrWhiteSpace(height) ? modelHeight : NormalizeGlassHeightAlias(height);
+        return FireplaceModelClassifier.IsFourSidedSize(size) && FireplaceModelClassifier.IsFourSidedHeight(height) &&
+               (modelSize.Length == 0 || size == modelSize) && (modelHeight.Length == 0 || height == modelHeight);
+    }
+
     private static PriceRow? FindBaseRow(PriceBookWorkbook wb, FireplaceType type, string model, string size,
                                          string glassHeight)
     {
@@ -1232,6 +1277,12 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         var style = StyleWords(type, model);
         var sizeNum = FirstNonBlank(Digits(size), SizeDigitsFromModelCode(model));
         var glassNum = FirstNonBlank(GlassInches(glassHeight), GlassInches(ExtractGlassHeightFromModelCode(model)));
+
+        if (FireplaceModelClassifier.IsFourSided(model))
+        {
+            var sku = $"DVFS{sizeNum}{GlassSuffix(glassNum)}";
+            return type == FireplaceType.Indoor ? Best(rows, row => Eq(row.Sku, sku)) : null;
+        }
 
         // Passage base-row override
         if (IsPassageModel(model))
@@ -1357,6 +1408,28 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         // block invalid Large See Through feature row
         if (IsInvalidLargeSeeThroughModel(model, size))
             return null;
+        if (FireplaceModelClassifier.IsFourSided(model))
+        {
+            if (type != FireplaceType.Indoor || !ResolveFourSidedDimensions(model, ref size, ref glassHeight))
+                return null;
+
+            // The Four-Sided family has no reflective panels, separate intake or active double glass.
+            var sku = Normalize(feature) switch
+            {
+                "double glass" or "double glass safety barrier" or "passive double glass" or
+                    "passive double glass safety barrier" => $"DGFS{size}{GlassSuffix(glassHeight)}",
+                "summit" or "summit burner" => $"SUM{size}",
+                "summer kit" => "100SK",
+                "power vent" => "100IPV",
+                "passive heat flex" => $"HFPK{RecommendedPassiveHeatFlexSize(type, model, size)}",
+                "active heat flex" => $"HFAK{RecommendedActiveHeatFlexRange(type, model, size)}I",
+                "heat release louver" or "free flow heat release louver" => $"LUV{RecommendedHeatReleaseLouverSize(type, size, model)}",
+                _ => null
+            };
+            return sku is null ? null : Best(wb.Rows, row => Eq(row.SheetName, "Indoor Price Book") &&
+                                                             Eq(row.Sku, sku) && row.Price.HasValue);
+        }
+
         glassHeight = EffectiveGlassHeight(glassHeight, model);
         var f = Normalize(feature);
         var rows = wb.Rows.Where(r => r.Price is not null).ToList();
@@ -2448,6 +2521,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
 
     private static string? ResolveModelNumber(PriceBookWorkbook wb, FireplaceType type, string model, string size,
                                               string glassHeight) =>
+        FireplaceModelClassifier.IsFourSided(model) ||
         type == FireplaceType.Traditional && TraditionalFireplaceModel.IsBonfire(model)
             ? BuildModelNumber(type, model, size, glassHeight)
             : First(FindResourceRow(wb, type, model, size, glassHeight)?.RawValues ?? new Dictionary<string, string>(),
@@ -3954,6 +4028,8 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
     }
     private static string StyleCode(FireplaceType type, string model)
     {
+        if (FireplaceModelClassifier.IsFourSided(model))
+            return "FS";
         if (IsPassageModel(model))
             return PassageStyleCode(model);
 
@@ -4029,6 +4105,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             "RC" => ["right", "corner"],
             "DC" => ["double", "corner"],
             "RD" => ["room", "definer"],
+            "FS" => ["four", "sided"],
             _ => ["front", "facing"]
         };
     }
@@ -4055,6 +4132,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             "RC" => "Right Corner",
             "DC" => "Double Corner",
             "RD" => "Room Definer",
+            "FS" => "Four-Sided",
             _ => "Front Facing"
         };
     }

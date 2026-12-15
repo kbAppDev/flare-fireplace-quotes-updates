@@ -15,13 +15,38 @@ public sealed class FeatureSelectionService : IFeatureSelectionService
             .ToList();
     }
 
-    public IReadOnlyList<FeatureOption> DetectFromText(string rawText, FireplaceType type)
+    public IReadOnlyList<FeatureOption> GetAvailableOptions(FireplaceType type, string? model) =>
+        FireplaceModelClassifier.IsFourSided(model) ? FeatureCatalog.FourSided : GetAvailableOptions(type);
+
+    public IReadOnlyList<FeatureOption> DetectFromText(string rawText, FireplaceType type) =>
+        DetectFromText(rawText, type, null);
+
+    public IReadOnlyList<FeatureOption> DetectFromText(string rawText, FireplaceType type, string? model)
     {
         var haystack = Normalize(rawText);
         if (string.IsNullOrWhiteSpace(haystack))
             return [];
 
-        var options = GetAvailableOptions(type);
+        if (FireplaceModelClassifier.TryDecodeFourSided(model, out var size, out var height))
+        {
+            // Never convert an explicit request for the active system into a passive upgrade.
+            haystack = Regex.Replace(haystack, @"\b(?:active double glass|double glass active(?! heat| flex))\b", " ");
+
+            // Auto-fill may have already reduced DVFS70EH to the style label. Only accept
+            // upgrade SKUs paired with matching dimensions, including E as an EH alias.
+            if (size.Length == 0)
+                FireplaceModelClassifier.TryDecodeFourSided(FireplaceModelClassifier.FindFourSidedModel(rawText),
+                    out size, out height);
+            if (size.Length > 0)
+            {
+                haystack = Regex.Replace(haystack, $@"\bsum ?{size}\b", "summit burner");
+                var suffix = height switch { "16" => "r", "24" => "h", "30" => "eh?", _ => string.Empty };
+                if (suffix.Length > 0)
+                    haystack = Regex.Replace(haystack, $@"\bdg ?fs ?{size} ?{suffix}\b", "passive double glass");
+            }
+        }
+
+        var options = GetAvailableOptions(type, model);
         var matches = new List<FeatureAliasMatch>();
         foreach (var option in options)
         {

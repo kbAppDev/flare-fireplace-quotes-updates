@@ -1,6 +1,6 @@
 # Flare Fireplace Quotes Source of Truth
 
-Version: **1.71.1** (immediate 2027 MSRP and Large fireplace options)
+Version: **1.72.0** (Four-Sided indoor quoting)
 
 Repository: `kbAppDev/flare-fireplace-quotes-updates`
 
@@ -26,6 +26,8 @@ THIRD-PARTY-NOTICES.md
 The pinned `flare-quotes-v2-latest.json` file is mandatory-signed updater metadata. The automated workflow creates it
 from the final installer's exact version, release URL, byte size, and SHA-256, verifies the signature and assets in
 a draft release, and only then publishes. The v1 file remains solely to bootstrap existing v1.6.8 installations.
+
+v1.72.0 uses the active indoor workbook for the exact Four-Sided DVFS, DGFS and SUM SKUs. The 2027 customer MSRP reference is the January Indoor book, pages 27–29. RGB LEDs are included. The standard indoor width rules apply to media because the book has no separate Four-Sided media table. Four-Sided URL assignment remains disabled in review, PDFs and product emails until website resources are ready.
 
 v1.71.1 uses the 2027 MSRP catalog as soon as the update is installed. Large fireplaces offer optional RGB LEDs and Summer Kit. Front Facing, Left Corner and Right Corner Large models also offer reflective side panels. A configured custom workbook takes precedence. Review and the generated PDF identify the price book used. Quotes completed in this version keep an encrypted pricing snapshot for comparison on recall.
 

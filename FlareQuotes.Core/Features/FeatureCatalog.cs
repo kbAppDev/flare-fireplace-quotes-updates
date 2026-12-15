@@ -88,6 +88,27 @@ public static class FeatureCatalog
             ["safety screen", "screen"]),
     ];
 
+    // The Four-Sided base includes RGB LEDs, a screen and a built-in intake. Free Flow
+    // is standard, so a pasted request must name the optional louver to incur a charge.
+    internal static readonly FeatureOption[] FourSided = All
+        .Where(option => option.Key is "summit_burner" or "double_glass" or "summer_kit" or "active_heat_flex"
+                         or "passive_heat_flex" or "heat_release_louver" or "power_vent")
+        .Select(option => option.Key switch
+        {
+            "double_glass" => option with
+            {
+                DisplayName = "Passive Double Glass",
+                PdfDescription = "Passive Double Glass Safety Barrier",
+                Aliases = ["double glass", "passive dg", "dg passive"]
+            },
+            "heat_release_louver" => option with
+            {
+                Aliases = ["free flow louver", "heat release louver", "release louver"]
+            },
+            _ => option
+        })
+        .ToArray();
+
     private static FireplaceType[] IndoorModern() => Types(FireplaceType.Indoor, FireplaceType.IndoorSeeThrough,
                                                            FireplaceType.IndoorOutdoorSeeThrough);
     private static FireplaceType[] IndoorIncludingTraditional() => Types(FireplaceType.Indoor, FireplaceType.IndoorSeeThrough,

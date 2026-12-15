@@ -1,3 +1,9 @@
+# 1.72.0
+
+- Choose Four-Sided under Indoor styles, type a model such as DVFS70EH, or paste a request into Auto-fill. Select 50, 60, 70, 80 or 100 inches with 16, 24 or 30 inch glass.
+- Prices all 15 models from the active workbook, including the matching Passive Double Glass and Summit Burner upgrades. RGB LEDs are included in the base price.
+- Four-Sided quotes have their own review card. Product links are on hold for this style. Other fireplaces keep their existing links.
+
 # 1.71.1
 
 - Applies the bundled 2027 MSRP book to new quotes and re-quotes as soon as the update is installed. An explicitly chosen pricing workbook remains active, and saved price snapshots retain their original amounts.

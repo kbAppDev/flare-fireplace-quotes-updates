@@ -26,15 +26,16 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
         request.FireplaceLocation = FindValue(rawText, "Fireplace Location", "Location");
         request.Model = FindValue(rawText, "Model", "Fireplace Model", "Style");
         request.Size = CleanInches(FindValue(rawText, "Size", "Length"));
-        request.GlassHeight =
-            FirstNonBlank(NormalizeGlassHeight(FindValue(rawText, "Glass Height", "Height")),
-                          ExtractGlassHeightFromModelCode(request.Model), ExtractGlassHeightFromModelCode(rawText));
+        var labeledHeight = NormalizeGlassHeight(FindValue(rawText, "Glass Height", "Height"));
+        request.GlassHeight = FirstNonBlank(labeledHeight, ExtractGlassHeightFromModelCode(request.Model),
+                                            ExtractGlassHeightFromModelCode(rawText));
 
         var modelInput = FirstNonBlank(request.Model, FindCompleteFireplaceCode(rawText));
         if (string.IsNullOrWhiteSpace(modelInput))
         {
             // A model code takes precedence over unlabeled prose and contact initials.
-            var unlabeledText = string.Join("\n", rawText.Split('\n').Where(line => !line.Contains(':')));
+            var unlabeledText = string.Join("\n", rawText.Split('\n').Where(line =>
+                !line.Contains(':') || Regex.IsMatch(line, @"(?i)^\s*(?:please\s+)?(?:quote|sku)\s*:")));
             modelInput = FirstNonBlank(FireplaceModelClassifier.FindFourSidedModel(unlabeledText), Regex.Match(
                 unlabeledText, @"\bcommercial\s+(?:fireplace|front[\p{Pd} ]+facing|see[\p{Pd} ]+through)\b",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Value);
@@ -42,9 +43,18 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
         if (FireplaceModelClassifier.FindFourSidedModel(modelInput).Length > 0 ||
             FireplaceModelClassifier.IsDiscontinuedCommercialModel(modelInput))
             request.Model = modelInput;
-        var decodedModel = TryDecodeCompleteFireplaceCode(modelInput);
 
-        if (decodedModel is not null)
+        if (FireplaceModelClassifier.TryDecodeFourSided(modelInput, out var width, out var height))
+        {
+            // Keep conflicting inputs together for validation. Do not silently
+            // substitute the dimensions from a different SKU in the request.
+            var conflict = (width.Length > 0 && request.Size.Length > 0 && width != request.Size) ||
+                           (height.Length > 0 && labeledHeight.Length > 0 && height != labeledHeight);
+            request.Model = conflict ? modelInput : "Four-Sided";
+            request.Size = FirstNonBlank(request.Size, width);
+            request.GlassHeight = FirstNonBlank(labeledHeight, height);
+        }
+        else if (TryDecodeCompleteFireplaceCode(modelInput) is { } decodedModel)
         {
             request.Model = decodedModel.Model;
             request.Size = FirstNonBlank(request.Size, decodedModel.Size);
@@ -99,7 +109,6 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
                  {
                      "(?i)" + FireplaceModelClassifier.CommercialSkuPattern,
                      @"(?i)\b(?:FLARE[\p{Pd} ]+(?:VFF|VST|VLC|VRC|VDC|FF|ST|LC|RC|DC|RD|TRA)[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|E|H|R))?|PASS[\p{Pd} ]*(?:FF|ST)[\p{Pd} ]*30[\p{Pd} ]*EH)\b(?![\p{Pd}]\w)",
-                     @"(?i)\b(?:DV[\p{Pd} ]*)?(?:FS|4S)[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|E|H|R))?\b",
                      @"(?i)\bDV[-\s]*(?:FF|ST|LC|RC|DC|RD)[-\s]*\d{2,3}[-\s]*(?:EH|E|H|R)\b",
                      @"(?i)\b(?:VFFF|VFST|VFLC|VFRC|VFDC|VFF|VST|VLC|VRC|VDC)[-\s]*\d{2,3}(?:[-\s]*(?:EH|H|R))?\b",
                      @"(?i)\bLDV[-\s]*(?:FF|LC|RC|DC)[-\s]*\d{3}(?:[-\s]*H)?\b",

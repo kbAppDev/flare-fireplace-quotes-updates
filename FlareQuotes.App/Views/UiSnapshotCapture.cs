@@ -172,6 +172,49 @@ internal static class UiSnapshotCapture
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "bonfire-selection-minimum.png"));
             var minimumBonfireMetrics = ValidateBonfireSelection(renderWindow, mainFrame, viewModel);
 
+            viewModel.ClearCommand.Execute(null);
+            viewModel.WorkflowStage = QuoteWorkflowStage.Review;
+            viewModel.RawRequest = "Model: DVFS70EH\nLocation: Great Room\nPassive Double Glass and Summit Burner";
+            viewModel.ProjectName = "Lakeview Renovation";
+            viewModel.FireplaceLocation = "Great Room";
+            viewModel.IsStylePickerOpen = true;
+            ArrangeAtSize(mainFrame, 1480, 920);
+            var picker = renderWindow.IndoorStylePicker;
+            var fourSidedButton = FindVisualElements<Button>(picker)
+                .Single(button => AutomationProperties.GetName(button) == "Four-Sided");
+            if (!fourSidedButton.IsEnabled || FindVisualElements<Image>(fourSidedButton).Single().Source is null)
+                throw new InvalidOperationException("Four-Sided style card is unavailable.");
+            var builder = BonfireBuilderScroller(renderWindow);
+            builder.ScrollToHome();
+            mainFrame.UpdateLayout();
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-picker.png"));
+            ArrangeAtSize(mainFrame, 1180, 760);
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-picker-minimum.png"));
+            fourSidedButton.Command.Execute(fourSidedButton.CommandParameter);
+            viewModel.ChooseFourSidedWidthCommand.Execute("70");
+            viewModel.ChooseFourSidedHeightCommand.Execute("30");
+            foreach (var key in new[] { "double_glass", "summit_burner" })
+                viewModel.AllFeatureOptions.Single(option => option.Key == key).IsSelected = true;
+            if (!viewModel.CanGeneratePreview || !viewModel.IsFourSided || viewModel.IsStylePickerOpen)
+                throw new InvalidOperationException("Four-Sided dimensions did not enable preview.");
+            ArrangeAtSize(mainFrame, 1180, 760);
+            ScrollBonfireSelectionsIntoView(renderWindow, mainFrame);
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-options.png"));
+            viewModel.AddFireplaceCommand.Execute(null);
+            await viewModel.NextToSpecLinksCommand.ExecuteAsync(null);
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
+            ArrangeAtSize(mainFrame, 1480, 920);
+            if (viewModel.SelectedUrlVerificationFireplace?.StyleKey != "FS" ||
+                viewModel.CanAssignProductUrls || viewModel.SpecLinks.Count != 0)
+                throw new InvalidOperationException("Four-Sided must have its own card without product URLs.");
+            renderWindow.SpecLinksStageScroller.ScrollToHome();
+            mainFrame.UpdateLayout();
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-review.png"));
+            var reviewImage = FindVisualElements<Image>(renderWindow.SpecLinksStageScroller)
+                .SingleOrDefault(image => image.DataContext is UrlVerificationFireplaceCard { StyleKey: "FS" });
+            if (reviewImage?.Source is null || reviewImage.ActualHeight <= 0)
+                throw new InvalidOperationException("Missing Four-Sided review image.");
+
             var metrics = new {
                 generatedUtc = DateTime.UtcNow,
                 mainWindow = mainMetrics,
