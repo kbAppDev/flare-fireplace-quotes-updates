@@ -191,8 +191,14 @@ internal static class UiSnapshotCapture
             ArrangeAtSize(mainFrame, 1180, 760);
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-picker-minimum.png"));
             fourSidedButton.Command.Execute(fourSidedButton.CommandParameter);
-            viewModel.ChooseFourSidedWidthCommand.Execute("70");
-            viewModel.ChooseFourSidedHeightCommand.Execute("30");
+            mainFrame.UpdateLayout();
+            var widthButton = FindVisualElements<Button>(renderWindow.WidthOptions)
+                .Single(button => AutomationProperties.GetName(button) == "Width 70 inches");
+            widthButton.Command.Execute(widthButton.CommandParameter);
+            mainFrame.UpdateLayout();
+            var glassButton = FindVisualElements<Button>(renderWindow.GlassOptions)
+                .Single(button => AutomationProperties.GetName(button) == "Glass 30 inches");
+            glassButton.Command.Execute(glassButton.CommandParameter);
             foreach (var key in new[] { "double_glass", "summit_burner" })
                 viewModel.AllFeatureOptions.Single(option => option.Key == key).IsSelected = true;
             if (!viewModel.CanGeneratePreview || !viewModel.IsFourSided || viewModel.IsStylePickerOpen)
@@ -200,6 +206,30 @@ internal static class UiSnapshotCapture
             ArrangeAtSize(mainFrame, 1180, 760);
             ScrollBonfireSelectionsIntoView(renderWindow, mainFrame);
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-options.png"));
+            if (renderWindow.CurrentCard.Visibility != Visibility.Visible || viewModel.FireplaceCountText != "1")
+                throw new InvalidOperationException("The first fireplace did not appear in the summary.");
+            var optionPanel = (FrameworkElement)renderWindow.FeatureDropdownPopup.Child;
+            optionPanel.Measure(new Size(340, 520));
+            optionPanel.Arrange(new Rect(optionPanel.DesiredSize));
+            optionPanel.UpdateLayout();
+            var optionButton = FindVisualElements<Button>(optionPanel).FirstOrDefault(button =>
+                button.DataContext is SelectableFeatureOption { Key: "summit_burner" });
+            if (optionButton?.Command != viewModel.ToggleFeatureCommand || optionButton?.CommandParameter != optionButton?.DataContext)
+                throw new InvalidOperationException("The grouped option menu did not bind to the selection command.");
+            SaveVisual(optionPanel, Path.Join(snapshotDirectory, "features-menu.png"));
+            await viewModel.AutoFillCommand.ExecuteAsync(null);
+            ArrangeAtSize(mainFrame, 1180, 760);
+            builder.ScrollToHome();
+            mainFrame.UpdateLayout();
+            if (!viewModel.IsRequestCollapsed || renderWindow.RequestPane.Visibility != Visibility.Collapsed ||
+                renderWindow.QuoteWorkspacePane.ActualWidth < 770 || viewModel.RawRequest.Length == 0 ||
+                renderWindow.CurrentCard.Visibility != Visibility.Visible || !viewModel.CanGeneratePreview)
+                throw new InvalidOperationException("Auto-fill did not preserve the current fireplace and expand the workspace.");
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "auto-fill-minimum.png"));
+            renderWindow.RequestToggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
+            mainFrame.UpdateLayout();
+            if (viewModel.IsRequestCollapsed || renderWindow.RequestPane.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("Show request did not restore the request pane.");
             viewModel.AddFireplaceCommand.Execute(null);
             await viewModel.NextToSpecLinksCommand.ExecuteAsync(null);
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
@@ -641,9 +671,9 @@ internal static class UiSnapshotCapture
         AssertWithinRoot(window.QuoteWorkspacePane, root, nameof(window.QuoteWorkspacePane));
         AssertWithinRoot(window.FireplaceSummaryPane, root, nameof(window.FireplaceSummaryPane));
         AssertWithinRoot(window.GeneratePreviewButton, root, nameof(window.GeneratePreviewButton));
-        AssertRange(window.RequestPane.ActualWidth, 355, 365, "Minimum request pane width");
-        AssertRange(window.QuoteWorkspacePane.ActualWidth, 390, 450, "Minimum quote workspace width");
-        AssertRange(window.FireplaceSummaryPane.ActualWidth, 335, 345, "Minimum fireplace summary width");
+        AssertRange(window.RequestPane.ActualWidth, 316, 320, "Minimum request pane width");
+        AssertRange(window.QuoteWorkspacePane.ActualWidth, 490, 510, "Minimum quote workspace width");
+        AssertRange(window.FireplaceSummaryPane.ActualWidth, 297, 305, "Minimum fireplace summary width");
         AssertRange(window.GeneratePreviewButton.ActualHeight, 34, 42, "Minimum generate preview height");
 
         return new {
@@ -662,19 +692,19 @@ internal static class UiSnapshotCapture
         var buttons = FindVisualElements<Button>(root)
                           .Where(button => ReferenceEquals(button.Command, viewModel.RemoveSpecLinkCommand))
                           .ToArray();
-        var urlBoxes = FindVisualElements<TextBox>(root)
-                           .Where(textBox => AutomationProperties.GetName(textBox) == "Resource URL")
+        var openButtons = FindVisualElements<Button>(root)
+                           .Where(button => button.Name == "OpenResourceButton")
                            .ToArray();
         var rows = viewModel.SelectedUrlVerificationRows;
 
-        if (buttons.Length != rows.Count || urlBoxes.Length != rows.Count)
-            throw new InvalidOperationException("Every selected spec URL must render a URL field and Delete URL action.");
+        if (buttons.Length != rows.Count || openButtons.Length != rows.Count)
+            throw new InvalidOperationException("Every selected spec URL must render an open button and Delete URL action.");
 
         foreach (var row in rows)
         {
             var button = buttons.SingleOrDefault(candidate => ReferenceEquals(candidate.DataContext, row));
-            var urlBox = urlBoxes.SingleOrDefault(candidate => ReferenceEquals(candidate.DataContext, row));
-            if (button is null || urlBox is null ||
+            var openButton = openButtons.SingleOrDefault(candidate => ReferenceEquals(candidate.DataContext, row));
+            if (button is null || openButton is null ||
                 !ReferenceEquals(button.Command, viewModel.RemoveSpecLinkCommand) ||
                 !ReferenceEquals(button.CommandParameter, row) || button.Command?.CanExecute(row) != true)
             {
@@ -682,12 +712,15 @@ internal static class UiSnapshotCapture
             }
 
             AssertWithinRoot(button, root, $"{row.Item} Delete URL button");
-            AssertWithinRoot(urlBox, root, $"{row.Item} URL field");
+            AssertWithinRoot(openButton, root, $"{row.Item} URL field");
             AssertAutomationName(button, $"Delete {row.Item}");
             AssertBindingHasNoError(button, Button.CommandProperty, $"{row.Item} delete command");
             AssertBindingHasNoError(button, Button.CommandParameterProperty, $"{row.Item} delete parameter");
-            AssertBindingHasNoError(urlBox, TextBox.TextProperty, $"{row.Item} URL text");
-            if (!string.Equals(urlBox.Text, row.Url, StringComparison.Ordinal))
+            AssertAutomationName(openButton, $"Open {row.Item}");
+            AssertBindingHasNoError(openButton, FrameworkElement.ToolTipProperty, $"{row.Item} URL");
+            if (openButton.IsEnabled != row.IsValid)
+                throw new InvalidOperationException($"Incorrect availability for {row.Item}.");
+            if (!string.Equals(openButton.ToolTip as string, row.Url, StringComparison.Ordinal))
                 throw new InvalidOperationException($"The URL field did not render '{row.Item}' correctly.");
         }
 
@@ -706,7 +739,7 @@ internal static class UiSnapshotCapture
             selectedRowCount = rows.Count,
             manualRowCount = rows.Count(row => row.SourceLink?.Status == "manual"),
             deleteButtonCount = buttons.Length,
-            resourceUrlFieldCount = urlBoxes.Length,
+            resourceUrlFieldCount = openButtons.Length,
             rowBindingErrorCount = 0
         };
     }

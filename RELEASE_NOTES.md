@@ -1,3 +1,11 @@
+# 1.73.0
+
+- Auto-fill makes room for your quote by folding the original request away. Choose Show request to bring it back.
+- Choose a fireplace family, style, width and glass height, or enter a model code. The summary shows the current fireplace even before you add it.
+- Find compatible features and media in searchable groups. Discount terms appear when a discount applies.
+- Open resources by name in Review links. Hover to see the URL or use the controls to copy, edit or remove it.
+- Read the pricing workbook more efficiently and clean up old previews in the background.
+
 # 1.72.0
 
 - Choose Four-Sided under Indoor styles, type a model such as DVFS70EH, or paste a request into Auto-fill. Select 50, 60, 70, 80 or 100 inches with 16, 24 or 30 inch glass.

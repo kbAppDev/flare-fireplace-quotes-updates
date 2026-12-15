@@ -18,6 +18,32 @@ public sealed class UnfinishedQuoteAutosaveTests
     private const string CustomUrl = "https://flarefireplaces.com/autosave-custom.pdf";
 
     [Fact]
+    public async Task IncompletePickerChoiceStillRequiresDimensionsAfterRecovery()
+    {
+        using var fixture = new Fixture();
+        var original = fixture.CreateViewModel();
+        original.ChooseIndoorStyleCommand.Execute(original.IndoorStyles.First());
+        original.ChooseWidthCommand.Execute("70");
+        await original.FlushAutosaveAsync();
+
+        var restored = fixture.CreateViewModel();
+        Assert.False(restored.CanGeneratePreview);
+        Assert.False(restored.AddFireplaceCommand.CanExecute(null));
+        Assert.Equal("Choose a glass height", restored.ReadinessText);
+        restored.Model = "FF";
+        Assert.False(restored.CanGeneratePreview);
+        restored.ChooseGlassCommand.Execute("24");
+        Assert.True(restored.CanGeneratePreview,
+                    $"After glass selection: {restored.ReadinessText} / {restored.Model} {restored.Size} {restored.GlassHeight}");
+        restored.AddFireplaceCommand.Execute(null);
+        Assert.Equal("FF70H", Assert.Single(restored.Fireplaces).Model);
+        await restored.FlushAutosaveAsync();
+        var completed = fixture.CreateViewModel();
+        Assert.True(completed.CanGeneratePreview,
+                    $"After second recovery: {completed.ReadinessText} / {completed.StatusMessage} / {completed.Fireplaces.Count}");
+    }
+
+    [Fact]
     public async Task RecalledPriceBaselineSurvivesUnfinishedRecoveryAndClearsForNextProject()
     {
         using var fixture = new Fixture();

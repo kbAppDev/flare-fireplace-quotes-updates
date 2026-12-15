@@ -37,17 +37,14 @@ public sealed class MediaSelectionService : IMediaSelectionService
         return MediaCatalog.Premium
             .Where(x => !x.Key.Equals("small_driftwood", StringComparison.OrdinalIgnoreCase) &&
                         !x.Key.Equals("large_driftwood", StringComparison.OrdinalIgnoreCase))
+            .Where(x => type is FireplaceType.Traditional or FireplaceType.Unknown ||
+                        !x.CalculationGroup.StartsWith("traditional_", StringComparison.Ordinal))
             .OrderBy(x => x.Label)
             .ToList();
     }
 
-    public IReadOnlyList<MediaOption> GetPremiumMedia(FireplaceType type, string? model)
-    {
-        var options = GetPremiumMedia(type);
-        return FireplaceModelClassifier.IsFourSided(model)
-            ? options.Where(option => !option.CalculationGroup.StartsWith("traditional_", StringComparison.Ordinal)).ToList()
-            : options;
-    }
+    public IReadOnlyList<MediaOption> GetPremiumMedia(FireplaceType type, string? model) =>
+        GetPremiumMedia(FireplaceModelClassifier.IsFourSided(model) ? FireplaceType.Indoor : type);
 
     public IReadOnlyList<MediaOption> DetectFromText(string rawText, FireplaceType type) =>
         DetectFromText(rawText, type, null);

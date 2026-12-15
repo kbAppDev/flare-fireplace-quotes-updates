@@ -28,6 +28,7 @@ public sealed partial class MainViewModel
         {
             if (!SetProperty(ref _discountTerms, value ?? string.Empty))
                 return;
+            OnPropertyChanged(nameof(ShowDiscountTerms));
             InvalidatePricedSnapshot();
         }
     }

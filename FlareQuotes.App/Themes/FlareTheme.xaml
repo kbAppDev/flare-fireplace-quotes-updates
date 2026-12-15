@@ -604,4 +604,90 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- Shared across the four quote pickers. Commands resolve on the list itself,
+         as a popup has a separate visual tree from the main window. -->
+    <Style x:Key="QuotePickerButton" TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <DockPanel>
+                        <Path DockPanel.Dock="Right" Data="M0,0 L4,4 L8,0" Stroke="{DynamicResource FlareMutedTextBrush}"
+                              StrokeThickness="1.5" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </DockPanel>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="QuotePickerPanel" TargetType="Border">
+        <Setter Property="Width" Value="340" />
+        <Setter Property="Margin" Value="0,4,0,4" />
+        <Setter Property="Padding" Value="12" />
+        <Setter Property="Background" Value="{DynamicResource DropdownPopupBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DropdownOptionBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="KeyboardNavigation.TabNavigation" Value="Cycle" />
+    </Style>
+
+    <DataTemplate x:Key="QuotePickerGroup">
+        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource FlareMutedTextBrush}"
+                   FontSize="12" Margin="4,9,0,5" />
+    </DataTemplate>
+
+    <Style x:Key="QuotePickerList" TargetType="ItemsControl">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ItemsControl">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  MaxHeight="310" Focusable="False">
+                        <Grid>
+                            <ItemsPresenter />
+                            <TextBlock x:Name="Empty" Text="No matching options" Visibility="Collapsed"
+                                       Style="{StaticResource MutedText}" HorizontalAlignment="Center" Margin="0,18" />
+                        </Grid>
+                    </ScrollViewer>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="HasItems" Value="False">
+                            <Setter TargetName="Empty" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <Button x:Name="Row" Command="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                            CommandParameter="{Binding}" HorizontalContentAlignment="Stretch" Margin="0,0,3,2"
+                            Padding="8,5" FontWeight="Normal" Background="Transparent" BorderBrush="Transparent"
+                            AutomationProperties.Name="{Binding PickerLabel}" AutomationProperties.ItemStatus="Available">
+                        <DockPanel>
+                            <Border x:Name="Mark" DockPanel.Dock="Left" Width="16" Height="16" CornerRadius="4"
+                                    BorderThickness="1" BorderBrush="{DynamicResource DropdownOptionBorderBrush}"
+                                    Margin="0,0,9,0" VerticalAlignment="Center">
+                                <Path x:Name="Check" Data="{StaticResource CheckIconGeometry}" Visibility="Hidden"
+                                      Width="11" Height="8" Stretch="Fill" StrokeThickness="1.75"
+                                      Stroke="{DynamicResource FlareAccentTextBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding PickerLabel}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Button>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource FlareFeatureChipBrush}" />
+                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource FlareFeatureChipBorderBrush}" />
+                            <Setter TargetName="Row" Property="AutomationProperties.ItemStatus" Value="Selected" />
+                            <Setter TargetName="Mark" Property="Background" Value="{DynamicResource FlarePrimaryGreenBrush}" />
+                            <Setter TargetName="Mark" Property="BorderBrush" Value="{DynamicResource FlarePrimaryGreenBrush}" />
+                            <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

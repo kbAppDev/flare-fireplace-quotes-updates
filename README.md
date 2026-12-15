@@ -1,8 +1,10 @@
-# Flare Fireplace Quotes v1.72.0
+# Flare Fireplace Quotes v1.73.0
 
 Windows WPF application for turning fireplace quote requests into priced PDFs, reviewed specification links, and Gmail drafts.
 
 ## Release highlights
+
+v1.73.0 expands the visual picker to six fireplace families, groups features and media, shows the active fireplace on the quote, and simplifies link review. A successful Auto-fill can hide the original request and Show request restores it. Workbook parsing reuses column information and formatted values. Old preview cleanup runs after the window loads.
 
 v1.72.0 adds Four-Sided to the indoor style picker. It supports all 15 regular, high and extra-high models in the 2027 indoor catalog, including typed codes and Auto-fill. Matching base, glass and Summit prices are required for selected items. Four-Sided review cards list the corresponding dimensions, CAD, SketchUp and framing files. Other models retain their own links. Premium media follows the existing indoor quantities by width.
 
@@ -46,7 +48,7 @@ checked-in 45% aggregate line-coverage floor across production assemblies.
 Run these commands from the repository root after the validation commands pass:
 
 ```powershell
-$releaseVersion = "1.72.0"
+$releaseVersion = "1.73.0"
 $publishDir = Join-Path (Get-Location) "FlareQuotes.App\bin\Release\net10.0-windows\win-x64\publish"
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 
@@ -62,7 +64,7 @@ If Inno Setup is installed elsewhere, replace `$iscc` with the full path to `ISC
 
 Deliver updates through the app's startup update prompt. Publish the versioned GitHub release and signed update feed, then verify that the previous installed version detects the update. Do not provide standalone installer downloads as the normal update handoff.
 
-Publish only from a clean, passing commit tagged `v1.72.0`, matching `Directory.Build.props`. The tag-driven GitHub
+Publish only from a clean, passing commit tagged `v1.73.0`, matching `Directory.Build.props`. The tag-driven GitHub
 workflow performs formatting, tests, rendered Windows UI checks, packaging, manifest signing, and installer hash
 verification before publishing. CodeQL continues independently on source changes. The updater metadata points to
 that exact versioned installer and records its exact size and SHA-256.

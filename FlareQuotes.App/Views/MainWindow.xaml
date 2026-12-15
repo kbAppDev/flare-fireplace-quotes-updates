@@ -15,6 +15,21 @@
             <Setter Property="Padding" Value="6,2" />
             <Setter Property="Margin" Value="0,2,4,2" />
             <Setter Property="FontSize" Value="11" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource FlareFeatureChipBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource FlareTextBrush}" />
+                    <Setter Property="AutomationProperties.ItemStatus" Value="Selected" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
     <Border x:Name="WindowFrame"
@@ -242,11 +257,34 @@
             <!-- Workspace -->
             <Grid Grid.Row="1" Margin="16" Background="Transparent">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="360" />
-                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition>
+                        <ColumnDefinition.Style>
+                            <Style TargetType="ColumnDefinition">
+                                <Setter Property="Width" Value="0.50*" />
+                                <Setter Property="MinWidth" Value="318" />
+                                <Setter Property="MaxWidth" Value="360" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsRequestCollapsed}" Value="True">
+                                        <Setter Property="MinWidth" Value="0" />
+                                        <Setter Property="Width" Value="0" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ColumnDefinition.Style>
+                    </ColumnDefinition>
+                    <ColumnDefinition>
+                        <ColumnDefinition.Style>
+                            <Style TargetType="ColumnDefinition">
+                                <Setter Property="Width" Value="14" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsRequestCollapsed}" Value="True"><Setter Property="Width" Value="0" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ColumnDefinition.Style>
+                    </ColumnDefinition>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="14" />
-                    <ColumnDefinition Width="340" />
+                    <ColumnDefinition Width="0.47*" MinWidth="300" MaxWidth="340" />
                 </Grid.ColumnDefinitions>
 
                 <!-- STEP 1 : Customer request -->
@@ -257,6 +295,7 @@
                             <Setter Property="Padding" Value="0" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding WorkflowStage}" Value="PdfPreview"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                <DataTrigger Binding="{Binding IsRequestCollapsed}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                                 <DataTrigger Binding="{Binding WorkflowStage}" Value="SpecLinks"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -269,17 +308,30 @@
                         </Grid.RowDefinitions>
                         <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="18,15,18,13">
                             <StackPanel>
-                                <TextBlock Text="STEP 1" Style="{StaticResource EyebrowText}" />
+
                                 <DockPanel LastChildFill="True" Margin="0,0,0,0">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource HelpButton}" ToolTip="Paste a customer email or request, then choose Auto-fill. You can review every field before generating a quote." AutomationProperties.Name="Help with customer request" Margin="10,0,0,0" />
-                                <TextBlock Text="Customer request" FontSize="17" FontWeight="SemiBold" Margin="0,5,0,0" />
+                                <TextBlock Text="Customer request" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </DockPanel>
                             </StackPanel>
                         </Border>
-                        <Grid Grid.Row="1" Margin="18,14">
-                            <TextBox Text="{Binding RawRequest, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="14,12" AutomationProperties.Name="Pasted quote request" ToolTip="Paste the customer email or request, then choose Auto-fill to fill the quote fields." />
+                        <Grid Grid.Row="1" Margin="14,12">
+                            <TextBox x:Name="RequestTextBox" Text="{Binding RawRequest, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="14,12" AutomationProperties.Name="Pasted quote request" ToolTip="Paste the customer email or request, then choose Auto-fill to fill the quote fields." />
+                            <TextBlock Text="Paste a customer email or quote request here." TextWrapping="Wrap" Margin="15,13"
+                                       IsHitTestVisible="False" VerticalAlignment="Top">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=RequestTextBox}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </Grid>
-                        <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="18,12">
+                        <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="10,12">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button x:Name="RecallLastQuoteButton"
                                         Style="{StaticResource QuietButton}"
@@ -303,8 +355,8 @@
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                 </Button>
-                                <Button Content="Clear" Command="{Binding ClearCommand}" MinWidth="64" Height="34" Margin="0,0,8,0" />
-                                <Button Command="{Binding AutoFillCommand}" MinWidth="96" Height="34">
+                                <Button Content="Clear" Command="{Binding ClearCommand}" MinWidth="54" Padding="7,4" Height="34" Margin="0,0,8,0" ToolTip="Clear this entire quote and start over" />
+                                <Button Command="{Binding AutoFillCommand}" MinWidth="82" Padding="8,4" Height="34">
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
                                             <Setter Property="Content" Value="Auto-fill" />
@@ -347,49 +399,31 @@
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
 
-                            <Border Grid.Row="0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="18,14">
-                                <Grid>
-                                    <StackPanel>
-                                        <TextBlock Text="QUOTE WORKSPACE" Style="{StaticResource EyebrowText}" />
-                                        <TextBlock Text="Review quote details" FontSize="17" FontWeight="SemiBold" Margin="0,5,0,0" />
-                                    </StackPanel>
-                                    <Border HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="16" Padding="10,5">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
-                                                <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
-                                                <Setter Property="BorderThickness" Value="1" />
+                            <Border Grid.Row="0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="16,11">
+                                <DockPanel>
+                                    <ToggleButton x:Name="RequestToggle" DockPanel.Dock="Right" IsChecked="{Binding IsRequestCollapsed, Mode=TwoWay}"
+                                                  Height="32" MinHeight="32" Padding="11,4" ToolTip="Show or hide the original request without changing your quote">
+                                        <ToggleButton.Style>
+                                            <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                                                <Setter Property="Content" Value="Hide request" />
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True"><Setter Property="Content" Value="Show request" /></Trigger>
+                                                </Style.Triggers>
                                             </Style>
-                                        </Border.Style>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
-                                                <Ellipse.Style>
-                                                    <Style TargetType="Ellipse">
-                                                        <Setter Property="Fill" Value="{DynamicResource WarningBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding CanGeneratePreview}" Value="True"><Setter Property="Fill" Value="{DynamicResource FlareAccentBrush}" /></DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Ellipse.Style>
-                                            </Ellipse>
-                                            <TextBlock Text="{Binding ReadinessText}" FontSize="11" VerticalAlignment="Center">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding CanGeneratePreview}" Value="True"><Setter Property="Foreground" Value="{DynamicResource FlareMutedTextBrush}" /></DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
+                                        </ToggleButton.Style>
+                                    </ToggleButton>
+                                    <TextBlock Text="Quote details" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
                             </Border>
-
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="18,14,10,14">
+                            <ScrollViewer x:Name="BuilderScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16,12,10,12">
                                 <StackPanel>
-                                    <Grid Margin="0,0,0,16">
+                                        <StackPanel.Resources>
+                                            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                                <Setter Property="Padding" Value="7,4" />
+                                                <Setter Property="VerticalContentAlignment" Value="Center" />
+                                            </Style>
+                                        </StackPanel.Resources>
+                                    <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="12" />
@@ -409,7 +443,7 @@
                                         <StackPanel Grid.Row="2" Grid.Column="2"><TextBlock Text="Project address" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding Postal}" AutomationProperties.Name="Project address" /></StackPanel>
                                         <StackPanel Grid.Row="2" Grid.Column="4"><TextBlock Text="Install target" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding InstallDate}" AutomationProperties.Name="Installation target date" /></StackPanel>
                                     </Grid>
-                                    <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0" Margin="0,16,0,0">
+                                    <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,2,0,0">
                                         <StackPanel>
                                             <Grid Margin="0,0,0,10">
                                                 <Grid.ColumnDefinitions>
@@ -423,37 +457,79 @@
                                                 </Grid.RowDefinitions>
                                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Fireplace" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                                                    <ToggleButton Content="Indoor styles" Padding="8,4" Margin="0,0,6,0" MinHeight="32" Height="32"
+                                                    <ToggleButton Content="Choose style" Padding="8,4" Margin="0,0,6,0" MinHeight="32" Height="32"
                                                                   IsChecked="{Binding IsStylePickerOpen, Mode=TwoWay}"
-                                                                  AutomationProperties.Name="Choose an indoor fireplace style"
-                                                                  ToolTip="Choose an indoor style or type a model code below." />
+                                                                  AutomationProperties.Name="Choose a fireplace style"
+                                                                  ToolTip="Choose a fireplace family and style or type a model code below." />
                                                     <Button Content="Clear current" Padding="7,4" Command="{Binding ClearCurrentFireplaceCommand}" Style="{StaticResource QuietButton}" Height="32" Margin="0,0,6,0" AutomationProperties.Name="Clear current fireplace" />
                                                     <Button x:Name="AddFireplaceButton" Padding="9,5" Content="{Binding AddFireplaceButtonText}" Command="{Binding AddFireplaceCommand}" Style="{StaticResource PrimaryButton}" Height="32" AutomationProperties.Name="Add or save current fireplace" ToolTip="Add the current fireplace to the quote, or save changes to the selected fireplace." />
                                                 </StackPanel>
                                             </Grid>
-                                            <Border Background="{DynamicResource SurfaceSubtleBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="14">
+                                            <Border Background="{DynamicResource SurfaceSubtleBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="13,10,13,6">
                                                 <StackPanel>
-                                                    <ItemsControl x:Name="IndoorStylePicker" ItemsSource="{Binding IndoorStyles}"
-                                                                  Visibility="{Binding IsStylePickerOpen, Converter={StaticResource VisibleWhenTrue}}"
-                                                                  Margin="-3,-3,-3,10">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate><UniformGrid Columns="4" /></ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <Button Margin="3" Padding="3,7" AutomationProperties.Name="{Binding Model}"
-                                                                        Command="{Binding DataContext.ChooseIndoorStyleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                        CommandParameter="{Binding}">
-                                                                    <StackPanel>
-                                                                        <Image Source="{Binding ImagePath}" Height="46" MaxWidth="90" Stretch="Uniform"
-                                                                               RenderOptions.BitmapScalingMode="HighQuality" />
-                                                                        <TextBlock Text="{Binding Model}" TextAlignment="Center" TextWrapping="Wrap"
-                                                                                   Margin="0,5,0,0" FontSize="11" FontWeight="SemiBold" />
-                                                                    </StackPanel>
-                                                                </Button>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
+                                                    <StackPanel Visibility="{Binding IsStylePickerOpen, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,10">
+                                                        <ListBox x:Name="FamilyTabs" ItemsSource="{Binding StyleGroups}" SelectedItem="{Binding SelectedStyleGroup, Mode=TwoWay}"
+                                                                 BorderThickness="0" Background="Transparent" Padding="0" Margin="-3,0,0,6"
+                                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                                                 AutomationProperties.Name="Fireplace family">
+                                                            <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                                                            <ListBox.ItemContainerStyle>
+                                                                <Style TargetType="ListBoxItem">
+                                                                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                                                    <Setter Property="FocusVisualStyle" Value="{StaticResource FlareFocusVisual}" />
+                                                                    <Setter Property="Cursor" Value="Hand" />
+                                                                    <Setter Property="Template">
+                                                                        <Setter.Value>
+                                                                            <ControlTemplate TargetType="ListBoxItem">
+                                                                                <Border x:Name="Tab" Background="Transparent" Padding="6,6" Margin="0,1,2,2"
+                                                                                        CornerRadius="6" BorderBrush="Transparent" BorderThickness="1">
+                                                                                    <TextBlock x:Name="Title" Text="{Binding Name}" FontWeight="SemiBold" FontSize="11.5"
+                                                                                               Foreground="{DynamicResource FlareMutedTextBrush}" />
+                                                                                </Border>
+                                                                                <ControlTemplate.Triggers>
+                                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                                        <Setter TargetName="Tab" Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+                                                                                        <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource FlareTextBrush}" />
+                                                                                    </Trigger>
+                                                                                    <Trigger Property="IsSelected" Value="True">
+                                                                                        <Setter TargetName="Tab" Property="Background" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                        <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource FlareAccentTextBrush}" />
+                                                                                    </Trigger>
+                                                                                </ControlTemplate.Triggers>
+                                                                            </ControlTemplate>
+                                                                        </Setter.Value>
+                                                                    </Setter>
+                                                                </Style>
+                                                            </ListBox.ItemContainerStyle>
+                                                        </ListBox>
+                                                        <ItemsControl x:Name="IndoorStylePicker" ItemsSource="{Binding SelectedStyleGroup.Styles}" Margin="-3">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate><UniformGrid Columns="4" /></ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Button Margin="3" Padding="3,7" AutomationProperties.Name="{Binding Name}"
+                                                                            Command="{Binding DataContext.ChooseIndoorStyleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                            CommandParameter="{Binding}">
+                                                                        <Button.Style>
+                                                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                                        <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Button.Style>
+                                                                        <StackPanel>
+                                                                            <Image Source="{Binding ImagePath}" Height="46" MaxWidth="90" Stretch="Uniform"
+                                                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                            <TextBlock Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,5,0,0" FontSize="11" FontWeight="SemiBold" />
+                                                                        </StackPanel>
+                                                                    </Button>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
                                                     <Grid Margin="0,0,0,12">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto" />
@@ -464,8 +540,8 @@
                                                             <Path Data="M15,3 C16,7 21,8 21,14 C21,19 18,23 12,23 C7,23 4,19 4,14 C4,10 7,7 10,4 C10,8 12,10 14,11 C15,9 15,6 15,3 Z" Fill="{DynamicResource FlareAccentBrush}" Stretch="Uniform" Margin="6" />
                                                         </Border>
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding CurrentFireplaceHeading}" FontWeight="SemiBold" />
-                                                            <TextBlock Text="{Binding CurrentFireplaceLabel}" Style="{StaticResource MutedText}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding CurrentFireplaceHeading}" TextWrapping="Wrap" FontWeight="SemiBold" />
+
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                                                             <TextBlock Text="Qty" Style="{StaticResource MutedText}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,7,0" />
@@ -526,127 +602,57 @@
                                                             <ColumnDefinition Width="0.8*" /><ColumnDefinition Width="12" />
                                                             <ColumnDefinition Width="1.1*" />
                                                         </Grid.ColumnDefinitions>
-                                                        <StackPanel Grid.Column="0"><TextBlock Text="Model" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Padding="5,7" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" ToolTip="Choose Indoor styles or enter a model name or code such as DVFS70EH. Traditional Bonfire uses TRA-BON-42 or TRA-BON-46." AutomationProperties.Name="Fireplace model" /></StackPanel>
+                                                        <StackPanel Grid.Column="0"><TextBlock Text="Model" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Padding="5,4" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" ToolTip="Choose a style or enter a model name or code such as DVFS70EH. Traditional Bonfire uses TRA-BON-42 or TRA-BON-46." AutomationProperties.Name="Fireplace model" /></StackPanel>
                                                         <StackPanel Grid.Column="2"><TextBlock Text="Size" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding Size, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Fireplace size" /></StackPanel>
-                                                        <StackPanel Grid.Column="4"><TextBlock Text="Glass height" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding GlassHeight, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Fireplace glass height" /></StackPanel>
-                                                        <StackPanel Grid.Column="6"><TextBlock Text="Location" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Padding="5,7" Text="{Binding FireplaceLocation, UpdateSourceTrigger=PropertyChanged}" ToolTip="Name the room or area, for example Living Room or Patio" AutomationProperties.Name="Fireplace location" /></StackPanel>
+                                                        <StackPanel Grid.Column="4"><StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding IsTraditionalStyle}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style><TextBlock Text="Glass height" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding GlassHeight, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Fireplace glass height" /></StackPanel>
+                                                        <StackPanel>
+                                                            <StackPanel.Style>
+                                                                <Style TargetType="StackPanel">
+                                                                    <Setter Property="Grid.Column" Value="6" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsTraditionalStyle}" Value="True">
+                                                                            <Setter Property="Grid.Column" Value="4" />
+                                                                            <Setter Property="Grid.ColumnSpan" Value="3" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </StackPanel.Style>
+                                                            <TextBlock Text="Location" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Padding="5,4" Text="{Binding FireplaceLocation, UpdateSourceTrigger=PropertyChanged}" ToolTip="Name the room or area, for example Living Room or Patio" AutomationProperties.Name="Fireplace location" /></StackPanel>
                                                     </Grid>
 
-                                                    <WrapPanel Margin="0,7,0,0" Visibility="{Binding IsFourSided, Converter={StaticResource VisibleWhenTrue}}">
-                                                        <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
-                                                            <TextBlock Text="Width" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                                            <Button Content="50&#x2033;" Command="{Binding ChooseFourSidedWidthCommand}" CommandParameter="50" AutomationProperties.Name="Width 50 inches">
-                                                                <Button.Style>
-                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding Size}" Value="50">
-                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
-                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Button.Style>
-                                                            </Button>
-                                                            <Button Content="60&#x2033;" Command="{Binding ChooseFourSidedWidthCommand}" CommandParameter="60" AutomationProperties.Name="Width 60 inches">
-                                                                <Button.Style>
-                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding Size}" Value="60">
-                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
-                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Button.Style>
-                                                            </Button>
-                                                            <Button Content="70&#x2033;" Command="{Binding ChooseFourSidedWidthCommand}" CommandParameter="70" AutomationProperties.Name="Width 70 inches">
-                                                                <Button.Style>
-                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding Size}" Value="70">
-                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
-                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Button.Style>
-                                                            </Button>
-                                                            <Button Content="80&#x2033;" Command="{Binding ChooseFourSidedWidthCommand}" CommandParameter="80" AutomationProperties.Name="Width 80 inches">
-                                                                <Button.Style>
-                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding Size}" Value="80">
-                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
-                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Button.Style>
-                                                            </Button>
-                                                            <Button Content="100&#x2033;" Command="{Binding ChooseFourSidedWidthCommand}" CommandParameter="100" AutomationProperties.Name="Width 100 inches">
-                                                                <Button.Style>
-                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding Size}" Value="100">
-                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
-                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Button.Style>
-                                                            </Button>
+                                                    <DockPanel Visibility="{Binding HasWidthChoices, Converter={StaticResource VisibleWhenTrue}}" Margin="0,6,0,0">
+                                                        <TextBlock DockPanel.Dock="Left" Text="Width" Width="50" Style="{StaticResource MutedText}" VerticalAlignment="Center" FontSize="11" />
+                                                        <ItemsControl x:Name="WidthOptions" ItemsSource="{Binding WidthChoices}">
+                                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Button Content="{Binding Name}" Style="{StaticResource SizeChoice}"
+                                                                            Command="{Binding DataContext.ChooseWidthCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                            CommandParameter="{Binding Value}" AutomationProperties.Name="{Binding Value, StringFormat='Width {0} inches'}" />
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </DockPanel>
+                                                    <DockPanel Margin="0,5,0,0">
+                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                                                            <TextBlock Text="Base discount (%)" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,9,0" />
+                                                            <TextBox x:Name="DiscountPercentBox" Width="68" Padding="7,3" Text="{Binding DiscountPercentText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Base fireplace discount percent" AutomationProperties.HelpText="Enter zero to one hundred. Decimals are allowed. Blank means no discount." ToolTip="Percentage off this fireplace's base price. Features, media, and included outdoor kits remain at full price." />
                                                         </StackPanel>
-                                                        <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
-                                                            <TextBlock Text="Glass" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                                            <Button Content="16&#x2033;" Command="{Binding ChooseFourSidedHeightCommand}" CommandParameter="16" AutomationProperties.Name="Glass 16 inches">
-                                                                <Button.Style>
-                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding GlassHeight}" Value="16">
-                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
-                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Button.Style>
-                                                            </Button>
-                                                            <Button Content="24&#x2033;" Command="{Binding ChooseFourSidedHeightCommand}" CommandParameter="24" AutomationProperties.Name="Glass 24 inches">
-                                                                <Button.Style>
-                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding GlassHeight}" Value="24">
-                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
-                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Button.Style>
-                                                            </Button>
-                                                            <Button Content="30&#x2033;" Command="{Binding ChooseFourSidedHeightCommand}" CommandParameter="30" AutomationProperties.Name="Glass 30 inches">
-                                                                <Button.Style>
-                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding GlassHeight}" Value="30">
-                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
-                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Button.Style>
-                                                            </Button>
-                                                        </StackPanel>
-                                                    </WrapPanel>
-                                                    <Grid Margin="0,12,0,0">
-                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="140" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                                        <StackPanel>
-                                                            <TextBlock Text="Base discount (%)" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
-                                                            <TextBox x:Name="DiscountPercentBox" Text="{Binding DiscountPercentText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Base fireplace discount percent" AutomationProperties.HelpText="Enter zero to one hundred. Decimals are allowed. Blank means no discount." ToolTip="Percentage off this fireplace's base price. Features, media, and included outdoor kits remain at full price." />
-                                                        </StackPanel>
-                                                        <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
-                                                            <TextBlock Text="Applies to the base fireplace only." Style="{StaticResource MutedText}" FontSize="11" TextWrapping="Wrap" />
-                                                            <TextBlock Text="{Binding DiscountValidationMessage}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
-                                                        </StackPanel>
-                                                    </Grid>
+                                                        <DockPanel Visibility="{Binding HasGlassChoices, Converter={StaticResource VisibleWhenTrue}}" VerticalAlignment="Center">
+                                                            <TextBlock DockPanel.Dock="Left" Text="Glass" Width="50" Style="{StaticResource MutedText}" VerticalAlignment="Center" FontSize="11" />
+                                                            <ItemsControl x:Name="GlassOptions" ItemsSource="{Binding GlassChoices}">
+                                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Button Content="{Binding Name}" Style="{StaticResource SizeChoice}"
+                                                                                Command="{Binding DataContext.ChooseGlassCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                                CommandParameter="{Binding Value}" AutomationProperties.Name="{Binding Value, StringFormat='Glass {0} inches'}" />
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </DockPanel>
+                                                    </DockPanel>
+                                                    <TextBlock Visibility="{Binding HasInvalidDiscount, Converter={StaticResource VisibleWhenTrue}}" Text="{Binding DiscountValidationMessage}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
 
                                                     <Grid Margin="0,12,0,0">
                                                         <Grid.ColumnDefinitions>
@@ -675,9 +681,45 @@
                                                         <StackPanel Grid.Column="2">
                                                             <TextBlock Text="Additional features" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
                                                             <Grid>
-                                                                <ToggleButton x:Name="FeatureDropdownButton" Content="{Binding FeatureDropdownButtonText}" IsChecked="{Binding IsFeatureDropdownOpen, Mode=TwoWay}" HorizontalContentAlignment="Left" PreviewMouseLeftButtonDown="DropdownToggle_PreviewMouseLeftButtonDown" ToolTip="{Binding SelectedFeatureSummary}" AutomationProperties.Name="Select additional features" AutomationProperties.HelpText="{Binding SelectedFeatureSummary, StringFormat='Additional features: {0}'}" />
+                                                                <ToggleButton x:Name="FeatureDropdownButton" Content="{Binding FeatureDropdownButtonText}" IsChecked="{Binding IsFeatureDropdownOpen, Mode=TwoWay}" Style="{StaticResource QuotePickerButton}" PreviewMouseLeftButtonDown="DropdownToggle_PreviewMouseLeftButtonDown" ToolTip="{Binding SelectedFeatureSummary}" AutomationProperties.Name="Select additional features" AutomationProperties.HelpText="{Binding SelectedFeatureSummary, StringFormat='Additional features: {0}'}" />
                                                                 <Popup x:Name="FeatureDropdownPopup" AllowsTransparency="True" IsOpen="{Binding IsFeatureDropdownOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=FeatureDropdownButton}" Placement="Bottom" StaysOpen="True" Opened="DropdownPopup_Opened">
-                                                                    <Border Width="300" Background="{DynamicResource DropdownPopupBrush}" BorderBrush="{DynamicResource DropdownOptionBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,4,0,0"><StackPanel><TextBox Text="{Binding FeatureSearch, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" ToolTip="Search features" AutomationProperties.Name="Search additional features" /><ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="180"><ItemsControl ItemsSource="{Binding FilteredFeatureOptions}"><ItemsControl.ItemTemplate><DataTemplate><Button Command="{Binding DataContext.ToggleFeatureCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" HorizontalContentAlignment="Left" Margin="0,0,0,6"><TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" /></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer><Grid Margin="0,4,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Button Content="Clear" Command="{Binding ClearFeaturesCommand}" Height="32" /><Button Grid.Column="2" Content="Done" Command="{Binding CloseFeatureDropdownCommand}" Height="32" /></Grid></StackPanel></Border>
+                                                                    <Border Style="{StaticResource QuotePickerPanel}">
+                                                                        <Border.Resources>
+                                                                            <CollectionViewSource x:Key="Options" Source="{Binding FilteredFeatureOptions}">
+                                                                                <CollectionViewSource.GroupDescriptions>
+                                                                                    <PropertyGroupDescription PropertyName="Category" />
+                                                                                </CollectionViewSource.GroupDescriptions>
+                                                                            </CollectionViewSource>
+                                                                        </Border.Resources>
+                                                                        <StackPanel>
+                                                                            <Grid>
+                                                                                <TextBox x:Name="FeatureFilter" Text="{Binding FeatureSearch, UpdateSourceTrigger=PropertyChanged}"
+                                                                                         ToolTip="Search additional features" AutomationProperties.Name="Search additional features" />
+                                                                                <TextBlock Text="Search additional features" IsHitTestVisible="False" Margin="11,0" VerticalAlignment="Center">
+                                                                                    <TextBlock.Style>
+                                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding Text, ElementName=FeatureFilter}" Value="">
+                                                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </TextBlock.Style>
+                                                                                </TextBlock>
+                                                                            </Grid>
+                                                                            <ItemsControl ItemsSource="{Binding Source={StaticResource Options}}" Style="{StaticResource QuotePickerList}"
+                                                                                          Tag="{Binding ToggleFeatureCommand}">
+                                                                                <ItemsControl.GroupStyle>
+                                                                                    <GroupStyle HeaderTemplate="{StaticResource QuotePickerGroup}" />
+                                                                                </ItemsControl.GroupStyle>
+                                                                            </ItemsControl>
+                                                                            <UniformGrid Rows="1" Columns="2" Margin="0,10,0,0">
+                                                                                <Button Content="Clear" Command="{Binding ClearFeaturesCommand}" Margin="0,0,4,0" />
+                                                                                <Button Content="Done" Command="{Binding CloseFeatureDropdownCommand}" Style="{StaticResource PrimaryButton}" Margin="4,0,0,0" />
+                                                                            </UniformGrid>
+                                                                        </StackPanel>
+                                                                    </Border>
                                                                 </Popup>
                                                             </Grid>
                                                         </StackPanel>
@@ -685,9 +727,45 @@
                                                         <StackPanel Grid.Column="4">
                                                             <TextBlock Text="Included media" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
                                                             <Grid>
-                                                                <ToggleButton x:Name="ClassicMediaDropdownButton" Content="{Binding ClassicMediaDropdownButtonText}" IsChecked="{Binding IsClassicMediaDropdownOpen, Mode=TwoWay}" HorizontalContentAlignment="Left" PreviewMouseLeftButtonDown="DropdownToggle_PreviewMouseLeftButtonDown" ToolTip="{Binding ClassicMediaSummary}" AutomationProperties.Name="Select included classic media" AutomationProperties.HelpText="{Binding ClassicMediaSummary, StringFormat='Included classic media: {0}'}" />
+                                                                <ToggleButton x:Name="ClassicMediaDropdownButton" Content="{Binding ClassicMediaDropdownButtonText}" IsChecked="{Binding IsClassicMediaDropdownOpen, Mode=TwoWay}" Style="{StaticResource QuotePickerButton}" PreviewMouseLeftButtonDown="DropdownToggle_PreviewMouseLeftButtonDown" ToolTip="{Binding ClassicMediaSummary}" AutomationProperties.Name="Select included classic media" AutomationProperties.HelpText="{Binding ClassicMediaSummary, StringFormat='Included classic media: {0}'}" />
                                                                 <Popup x:Name="ClassicMediaDropdownPopup" AllowsTransparency="True" IsOpen="{Binding IsClassicMediaDropdownOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=ClassicMediaDropdownButton}" Placement="Bottom" StaysOpen="True" Opened="DropdownPopup_Opened">
-                                                                    <Border Width="300" Background="{DynamicResource DropdownPopupBrush}" BorderBrush="{DynamicResource DropdownOptionBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,4,0,0"><StackPanel><TextBox Text="{Binding ClassicMediaSearch, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" ToolTip="Search classic media" AutomationProperties.Name="Search included classic media" /><ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="180"><ItemsControl ItemsSource="{Binding FilteredClassicMediaOptions}"><ItemsControl.ItemTemplate><DataTemplate><Button Command="{Binding DataContext.SelectClassicMediaCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" HorizontalContentAlignment="Left" Margin="0,0,0,6"><TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" /></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer><Grid Margin="0,4,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Button Content="Clear" Command="{Binding ClearClassicMediaCommand}" Height="32" /><Button Grid.Column="2" Content="Done" Command="{Binding CloseClassicMediaDropdownCommand}" Height="32" /></Grid></StackPanel></Border>
+                                                                    <Border Style="{StaticResource QuotePickerPanel}">
+                                                                        <Border.Resources>
+                                                                            <CollectionViewSource x:Key="Options" Source="{Binding FilteredClassicMediaOptions}">
+                                                                                <CollectionViewSource.GroupDescriptions>
+                                                                                    <PropertyGroupDescription PropertyName="Category" />
+                                                                                </CollectionViewSource.GroupDescriptions>
+                                                                            </CollectionViewSource>
+                                                                        </Border.Resources>
+                                                                        <StackPanel>
+                                                                            <Grid>
+                                                                                <TextBox x:Name="ClassicMediaFilter" Text="{Binding ClassicMediaSearch, UpdateSourceTrigger=PropertyChanged}"
+                                                                                         ToolTip="Search included classic media" AutomationProperties.Name="Search included classic media" />
+                                                                                <TextBlock Text="Search included classic media" IsHitTestVisible="False" Margin="11,0" VerticalAlignment="Center">
+                                                                                    <TextBlock.Style>
+                                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding Text, ElementName=ClassicMediaFilter}" Value="">
+                                                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </TextBlock.Style>
+                                                                                </TextBlock>
+                                                                            </Grid>
+                                                                            <ItemsControl ItemsSource="{Binding Source={StaticResource Options}}" Style="{StaticResource QuotePickerList}"
+                                                                                          Tag="{Binding SelectClassicMediaCommand}">
+                                                                                <ItemsControl.GroupStyle>
+                                                                                    <GroupStyle HeaderTemplate="{StaticResource QuotePickerGroup}" />
+                                                                                </ItemsControl.GroupStyle>
+                                                                            </ItemsControl>
+                                                                            <UniformGrid Rows="1" Columns="2" Margin="0,10,0,0">
+                                                                                <Button Content="Clear" Command="{Binding ClearClassicMediaCommand}" Margin="0,0,4,0" />
+                                                                                <Button Content="Done" Command="{Binding CloseClassicMediaDropdownCommand}" Style="{StaticResource PrimaryButton}" Margin="4,0,0,0" />
+                                                                            </UniformGrid>
+                                                                        </StackPanel>
+                                                                    </Border>
                                                                 </Popup>
                                                             </Grid>
                                                         </StackPanel>
@@ -698,24 +776,96 @@
                                                         <StackPanel Grid.Column="0">
                                                             <TextBlock Text="Additional classic media" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
                                                             <Grid>
-                                                                <ToggleButton x:Name="AdditionalClassicMediaDropdownButton" Content="{Binding AdditionalClassicMediaDropdownButtonText}" IsChecked="{Binding IsAdditionalClassicMediaDropdownOpen, Mode=TwoWay}" HorizontalContentAlignment="Left" PreviewMouseLeftButtonDown="DropdownToggle_PreviewMouseLeftButtonDown" ToolTip="{Binding AdditionalClassicMediaSummary}" AutomationProperties.Name="Select additional classic media" AutomationProperties.HelpText="{Binding AdditionalClassicMediaSummary, StringFormat='Additional classic media: {0}'}" />
+                                                                <ToggleButton x:Name="AdditionalClassicMediaDropdownButton" Content="{Binding AdditionalClassicMediaDropdownButtonText}" IsChecked="{Binding IsAdditionalClassicMediaDropdownOpen, Mode=TwoWay}" Style="{StaticResource QuotePickerButton}" PreviewMouseLeftButtonDown="DropdownToggle_PreviewMouseLeftButtonDown" ToolTip="{Binding AdditionalClassicMediaSummary}" AutomationProperties.Name="Select additional classic media" AutomationProperties.HelpText="{Binding AdditionalClassicMediaSummary, StringFormat='Additional classic media: {0}'}" />
                                                                 <Popup x:Name="AdditionalClassicMediaDropdownPopup" AllowsTransparency="True" IsOpen="{Binding IsAdditionalClassicMediaDropdownOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=AdditionalClassicMediaDropdownButton}" Placement="Bottom" StaysOpen="True" Opened="DropdownPopup_Opened">
-                                                                    <Border Width="320" Background="{DynamicResource DropdownPopupBrush}" BorderBrush="{DynamicResource DropdownOptionBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,4,0,0"><StackPanel><TextBox Text="{Binding AdditionalClassicMediaSearch, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" ToolTip="Search additional classic media" AutomationProperties.Name="Search additional classic media" /><ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="180"><ItemsControl ItemsSource="{Binding FilteredAdditionalClassicMediaOptions}"><ItemsControl.ItemTemplate><DataTemplate><Button Command="{Binding DataContext.SelectAdditionalClassicMediaCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" HorizontalContentAlignment="Left" Margin="0,0,0,6"><TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" /></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer><Grid Margin="0,4,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Button Content="Clear" Command="{Binding ClearAdditionalClassicMediaCommand}" Height="32" /><Button Grid.Column="2" Content="Done" Command="{Binding CloseAdditionalClassicMediaDropdownCommand}" Height="32" /></Grid></StackPanel></Border>
+                                                                    <Border Style="{StaticResource QuotePickerPanel}">
+                                                                        <Border.Resources>
+                                                                            <CollectionViewSource x:Key="Options" Source="{Binding FilteredAdditionalClassicMediaOptions}">
+                                                                                <CollectionViewSource.GroupDescriptions>
+                                                                                    <PropertyGroupDescription PropertyName="Category" />
+                                                                                </CollectionViewSource.GroupDescriptions>
+                                                                            </CollectionViewSource>
+                                                                        </Border.Resources>
+                                                                        <StackPanel>
+                                                                            <Grid>
+                                                                                <TextBox x:Name="AdditionalClassicMediaFilter" Text="{Binding AdditionalClassicMediaSearch, UpdateSourceTrigger=PropertyChanged}"
+                                                                                         ToolTip="Search additional classic media" AutomationProperties.Name="Search additional classic media" />
+                                                                                <TextBlock Text="Search additional classic media" IsHitTestVisible="False" Margin="11,0" VerticalAlignment="Center">
+                                                                                    <TextBlock.Style>
+                                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding Text, ElementName=AdditionalClassicMediaFilter}" Value="">
+                                                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </TextBlock.Style>
+                                                                                </TextBlock>
+                                                                            </Grid>
+                                                                            <ItemsControl ItemsSource="{Binding Source={StaticResource Options}}" Style="{StaticResource QuotePickerList}"
+                                                                                          Tag="{Binding SelectAdditionalClassicMediaCommand}">
+                                                                                <ItemsControl.GroupStyle>
+                                                                                    <GroupStyle HeaderTemplate="{StaticResource QuotePickerGroup}" />
+                                                                                </ItemsControl.GroupStyle>
+                                                                            </ItemsControl>
+                                                                            <UniformGrid Rows="1" Columns="2" Margin="0,10,0,0">
+                                                                                <Button Content="Clear" Command="{Binding ClearAdditionalClassicMediaCommand}" Margin="0,0,4,0" />
+                                                                                <Button Content="Done" Command="{Binding CloseAdditionalClassicMediaDropdownCommand}" Style="{StaticResource PrimaryButton}" Margin="4,0,0,0" />
+                                                                            </UniformGrid>
+                                                                        </StackPanel>
+                                                                    </Border>
                                                                 </Popup>
                                                             </Grid>
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="2">
                                                             <TextBlock Text="Premium media" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
                                                             <Grid>
-                                                                <ToggleButton x:Name="PremiumMediaDropdownButton" Content="{Binding PremiumMediaDropdownButtonText}" IsChecked="{Binding IsPremiumMediaDropdownOpen, Mode=TwoWay}" HorizontalContentAlignment="Left" PreviewMouseLeftButtonDown="DropdownToggle_PreviewMouseLeftButtonDown" ToolTip="{Binding SelectedPremiumMediaSummary}" AutomationProperties.Name="Select premium media" AutomationProperties.HelpText="{Binding SelectedPremiumMediaSummary, StringFormat='Premium media: {0}'}" />
+                                                                <ToggleButton x:Name="PremiumMediaDropdownButton" Content="{Binding PremiumMediaDropdownButtonText}" IsChecked="{Binding IsPremiumMediaDropdownOpen, Mode=TwoWay}" Style="{StaticResource QuotePickerButton}" PreviewMouseLeftButtonDown="DropdownToggle_PreviewMouseLeftButtonDown" ToolTip="{Binding SelectedPremiumMediaSummary}" AutomationProperties.Name="Select premium media" AutomationProperties.HelpText="{Binding SelectedPremiumMediaSummary, StringFormat='Premium media: {0}'}" />
                                                                 <Popup x:Name="PremiumMediaDropdownPopup" AllowsTransparency="True" IsOpen="{Binding IsPremiumMediaDropdownOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=PremiumMediaDropdownButton}" Placement="Bottom" StaysOpen="True" Opened="DropdownPopup_Opened">
-                                                                    <Border Width="320" Background="{DynamicResource DropdownPopupBrush}" BorderBrush="{DynamicResource DropdownOptionBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,4,0,0"><StackPanel><TextBox Text="{Binding PremiumMediaSearch, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" ToolTip="Search premium media" AutomationProperties.Name="Search premium media" /><ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="180"><ItemsControl ItemsSource="{Binding FilteredPremiumMediaOptions}"><ItemsControl.ItemTemplate><DataTemplate><Button Command="{Binding DataContext.TogglePremiumMediaCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" HorizontalContentAlignment="Left" Margin="0,0,0,6"><TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" /></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer><Grid Margin="0,4,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Button Content="Clear" Command="{Binding ClearPremiumMediaCommand}" Height="32" /><Button Grid.Column="2" Content="Done" Command="{Binding ClosePremiumMediaDropdownCommand}" Height="32" /></Grid></StackPanel></Border>
+                                                                    <Border Style="{StaticResource QuotePickerPanel}">
+                                                                        <Border.Resources>
+                                                                            <CollectionViewSource x:Key="Options" Source="{Binding FilteredPremiumMediaOptions}">
+                                                                                <CollectionViewSource.GroupDescriptions>
+                                                                                    <PropertyGroupDescription PropertyName="Category" />
+                                                                                </CollectionViewSource.GroupDescriptions>
+                                                                            </CollectionViewSource>
+                                                                        </Border.Resources>
+                                                                        <StackPanel>
+                                                                            <Grid>
+                                                                                <TextBox x:Name="PremiumMediaFilter" Text="{Binding PremiumMediaSearch, UpdateSourceTrigger=PropertyChanged}"
+                                                                                         ToolTip="Search premium media" AutomationProperties.Name="Search premium media" />
+                                                                                <TextBlock Text="Search premium media" IsHitTestVisible="False" Margin="11,0" VerticalAlignment="Center">
+                                                                                    <TextBlock.Style>
+                                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding Text, ElementName=PremiumMediaFilter}" Value="">
+                                                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </TextBlock.Style>
+                                                                                </TextBlock>
+                                                                            </Grid>
+                                                                            <ItemsControl ItemsSource="{Binding Source={StaticResource Options}}" Style="{StaticResource QuotePickerList}"
+                                                                                          Tag="{Binding TogglePremiumMediaCommand}">
+                                                                                <ItemsControl.GroupStyle>
+                                                                                    <GroupStyle HeaderTemplate="{StaticResource QuotePickerGroup}" />
+                                                                                </ItemsControl.GroupStyle>
+                                                                            </ItemsControl>
+                                                                            <UniformGrid Rows="1" Columns="2" Margin="0,10,0,0">
+                                                                                <Button Content="Clear" Command="{Binding ClearPremiumMediaCommand}" Margin="0,0,4,0" />
+                                                                                <Button Content="Done" Command="{Binding ClosePremiumMediaDropdownCommand}" Style="{StaticResource PrimaryButton}" Margin="4,0,0,0" />
+                                                                            </UniformGrid>
+                                                                        </StackPanel>
+                                                                    </Border>
                                                                 </Popup>
                                                             </Grid>
                                                         </StackPanel>
                                                     </Grid>
 
-                                                    <WrapPanel Margin="0,12,0,0">
+                                                    <WrapPanel Margin="0,8,0,0">
                                                         <ItemsControl ItemsSource="{Binding SelectedFeatures}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><Border Tag="SelectedFeatureChip" Cursor="SizeAll" PreviewMouseLeftButtonDown="SelectedChip_PreviewMouseLeftButtonDown" PreviewMouseMove="SelectedChip_PreviewMouseMove" PreviewMouseLeftButtonUp="SelectedChip_PreviewMouseLeftButtonUp" LostMouseCapture="SelectedChip_LostMouseCapture" Background="{DynamicResource FlareFeatureChipBrush}" BorderBrush="{DynamicResource FlareFeatureChipBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="10,4" Margin="0,0,7,7"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding DisplayName}" FontSize="11" /><Button Content="×" Style="{StaticResource ChipRemoveButton}" Command="{Binding DataContext.RemoveFeatureCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="5,0,-5,0" AutomationProperties.Name="{Binding DisplayName, StringFormat='Remove {0}'}" /></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                                                         <ItemsControl ItemsSource="{Binding SelectedAdditionalClassicMedia}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><Border Tag="SelectedAdditionalClassicMediaChip" Cursor="SizeAll" PreviewMouseLeftButtonDown="SelectedChip_PreviewMouseLeftButtonDown" PreviewMouseMove="SelectedChip_PreviewMouseMove" PreviewMouseLeftButtonUp="SelectedChip_PreviewMouseLeftButtonUp" LostMouseCapture="SelectedChip_LostMouseCapture" Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="10,4" Margin="0,0,7,7"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding DisplayName}" FontSize="11" /><Button Content="×" Style="{StaticResource ChipRemoveButton}" Command="{Binding DataContext.RemoveAdditionalClassicMediaCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="5,0,-5,0" AutomationProperties.Name="{Binding DisplayName, StringFormat='Remove {0}'}" /></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                                                         <ItemsControl ItemsSource="{Binding SelectedPremiumMedia}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><Border Tag="SelectedPremiumMediaChip" Cursor="SizeAll" PreviewMouseLeftButtonDown="SelectedChip_PreviewMouseLeftButtonDown" PreviewMouseMove="SelectedChip_PreviewMouseMove" PreviewMouseLeftButtonUp="SelectedChip_PreviewMouseLeftButtonUp" LostMouseCapture="SelectedChip_LostMouseCapture" Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="10,4" Margin="0,0,7,7"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding DisplayName}" FontSize="11" /><Button Content="×" Style="{StaticResource ChipRemoveButton}" Command="{Binding DataContext.RemovePremiumMediaCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="5,0,-5,0" AutomationProperties.Name="{Binding DisplayName, StringFormat='Remove {0}'}" /></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
@@ -724,7 +874,7 @@
                                             </Border>
                                         </StackPanel>
                                     </Border>
-                                    <StackPanel Margin="0,16,0,0">
+                                    <StackPanel Visibility="{Binding ShowDiscountTerms, Converter={StaticResource VisibleWhenTrue}}" Margin="0,16,0,0">
                                         <TextBlock Text="Discount terms (optional)" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
                                         <TextBox x:Name="DiscountTermsBox" Text="{Binding DiscountTerms, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="60" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" AutomationProperties.Name="Quote discount terms" AutomationProperties.HelpText="Optional quote terms printed with each discounted fireplace in the PDF." ToolTip="Terms for the entire quote, printed with each discounted fireplace." />
                                         <TextBlock Text="Printed with each discounted fireplace on the quote." Style="{StaticResource MutedText}" FontSize="10.5" Margin="0,4,0,0" />
@@ -838,330 +988,260 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <StackPanel Grid.Row="0">
-                                <DockPanel LastChildFill="True" Margin="0,0,0,0">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource HelpButton}" ToolTip="Choose a fireplace to edit its resource list. Add, edit or delete URLs before creating the Gmail draft. Approved HTTPS links are required." AutomationProperties.Name="Help with review resource urls" Margin="10,0,0,0" />
-                                <TextBlock Text="Review resource URLs" FontSize="20" FontWeight="SemiBold" />
+                            <DockPanel Grid.Row="0" Margin="16,14,16,0">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource HelpButton}" Margin="10,0,0,0"
+                                        ToolTip="Select a fireplace, then open a resource to check it in your browser. Copy, edit or remove links before creating your draft."
+                                        AutomationProperties.Name="Help with review resource urls" />
+                                <TextBlock Text="Review links" FontSize="20" FontWeight="SemiBold" />
                             </DockPanel>
-                            </StackPanel>
 
                             <ScrollViewer x:Name="SpecLinksStageScroller" Grid.Row="2"
                                           VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                          ClipToBounds="True" Padding="0,0,8,8">
-                                <StackPanel>
-    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,10,0,10">
-        <ItemsControl ItemsSource="{Binding UrlVerificationFireplaces}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Button Command="{Binding DataContext.SelectUrlVerificationFireplaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                            CommandParameter="{Binding}"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Padding="0"
-                            Margin="0,6,14,6"
-                            MinWidth="192">
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Setter Property="OverridesDefaultStyle" Value="True" />
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="BorderBrush" Value="Transparent" />
-                                <Setter Property="BorderThickness" Value="0" />
-                                <Setter Property="Padding" Value="0" />
-                                <Setter Property="Cursor" Value="Hand" />
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                <Setter Property="VerticalContentAlignment" Value="Stretch" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="Button">
-                                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                                              RecognizesAccessKey="True" />
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </Button.Style>
-                        <Border CornerRadius="10" Padding="12" Width="185" MinHeight="182" Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource DropdownOptionBorderBrush}" BorderThickness="1" RenderTransformOrigin="0.5,0.5">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="Opacity" Value="1" />
-                                    <Setter Property="Margin" Value="0,0,0,0" />
-                                    <Setter Property="RenderTransform">
-                                        <Setter.Value>
-                                            <TranslateTransform Y="0" />
-                                        </Setter.Value>
-                                    </Setter>
-                                    <Setter Property="Effect">
-                                        <Setter.Value>
-                                            <DropShadowEffect Color="#000000" BlurRadius="0" ShadowDepth="0" Opacity="0" />
-                                        </Setter.Value>
-                                    </Setter>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
-                                            <Setter Property="BorderThickness" Value="2" />
-                                            <Setter Property="Opacity" Value="1" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
-                                            <Setter Property="Opacity" Value="1" />
-                                            <Setter Property="RenderTransform">
-                                                <Setter.Value>
-                                                    <TranslateTransform Y="-1" />
-                                                </Setter.Value>
-                                            </Setter>
-                                            <Setter Property="Effect">
-                                                <Setter.Value>
-                                                    <DropShadowEffect Color="#000000" BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.18" />
-                                                </Setter.Value>
-                                            </Setter>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <Grid>
-                                 <Grid.RowDefinitions>
-                                     <RowDefinition Height="24" />
-                                     <RowDefinition Height="60" />
-                                     <RowDefinition Height="Auto" />
-                                     <RowDefinition Height="Auto" />
-                                     <RowDefinition Height="Auto" />
-                                     <RowDefinition Height="Auto" />
-                                 </Grid.RowDefinitions>
-
-                                <Border Width="24" Height="24" CornerRadius="12" HorizontalAlignment="Left" Background="{DynamicResource SurfaceRaisedBrush}">
-                                    <TextBlock Text="{Binding Index}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{DynamicResource FlareTextBrush}" />
-                                </Border>
-
-                                <Image Grid.Row="1"
-       Source="{Binding ImagePath}"
-       Height="56"
-       Width="136"
-       Stretch="Uniform"
-       HorizontalAlignment="Center"
-       VerticalAlignment="Center"
-       Margin="0,0,0,4"
-       Opacity="0.98"
-       RenderOptions.BitmapScalingMode="HighQuality"
-       SnapsToDevicePixels="True" />
-
-                                 <TextBlock Grid.Row="2" Text="{Binding ModelCode}" HorizontalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource FlareTextBrush}" Margin="0,5,0,0" />
-                                 <TextBlock Grid.Row="3" Text="{Binding FireplaceLocation}" HorizontalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource FlareAccentBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
-                                     <TextBlock.Style>
-                                         <Style TargetType="TextBlock">
-                                             <Setter Property="Visibility" Value="Visible" />
-                                             <Style.Triggers>
-                                                 <DataTrigger Binding="{Binding FireplaceLocation}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                                             </Style.Triggers>
-                                         </Style>
-                                     </TextBlock.Style>
-                                 </TextBlock>
-                                 <TextBlock Grid.Row="4" Text="{Binding StyleLabel}" HorizontalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource FlareMutedTextBrush}" Margin="0,4,0,0" />
-
-                                 <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="28,0,0,0">
-                                    <TextBlock Text="{Binding StatusGlyph}" FontSize="12" FontWeight="Bold" Margin="0,0,5,0">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsValid}" Value="False">
-                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                    <TextBlock Text="{Binding StatusText}" FontSize="11">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{DynamicResource FlareMutedTextBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsValid}" Value="False">
-                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                    </Button>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
-    </ScrollViewer>
-
-    <Border CornerRadius="10" Padding="12" Background="{DynamicResource SurfaceSubtleBrush}" BorderBrush="{DynamicResource DropdownOptionBorderBrush}" BorderThickness="1">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <StackPanel Margin="0,0,0,8">
-                <DockPanel LastChildFill="True">
-                    <Button DockPanel.Dock="Right" Style="{StaticResource HelpButton}" ToolTip="These links belong to the selected fireplace. Duplicate resource names are flagged so each entry is clear." AutomationProperties.Name="Help with fireplace resource links" />
-                    <TextBlock Text="{Binding SelectedUrlVerificationSummary}" FontSize="18" FontWeight="SemiBold" />
-                </DockPanel>
-            </StackPanel>
-
-            <Border Grid.Row="1" CornerRadius="12" BorderBrush="{DynamicResource DropdownOptionBorderBrush}" BorderThickness="1" Background="{DynamicResource SurfaceBrush}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="32" />
-                        <RowDefinition Height="*" />
-                                            <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <Grid Background="{DynamicResource SurfaceSubtleBrush}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="170" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="135" />
-                            <ColumnDefinition Width="160" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Item" Foreground="{DynamicResource FlareMutedTextBrush}" VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="1" Text="URL" Foreground="{DynamicResource FlareMutedTextBrush}" VerticalAlignment="Center" Margin="12,0,0,0" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="2" Text="Status" Foreground="{DynamicResource FlareMutedTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="14,0,0,0" />
-                    </Grid>
-
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="150">
-                        <ItemsControl ItemsSource="{Binding SelectedUrlVerificationRows}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="0">
-                                        <Grid>
-                                            <Grid x:Name="ReadOnlyRow" MinHeight="44">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="170" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="135" />
-                                                    <ColumnDefinition Width="160" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Item}" VerticalAlignment="Center" Margin="16,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Item}" />
-                                                <TextBox Grid.Column="1" Text="{Binding Url, Mode=OneWay}" VerticalAlignment="Center" Margin="6,4" Padding="8,4" IsReadOnly="True" BorderThickness="0" AutomationProperties.Name="Resource URL" ToolTip="Select and copy this URL, or choose Edit to change it." />
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                                                    <Ellipse Width="7" Height="7" Margin="0,0,8,0">
-                                                        <Ellipse.Style>
-                                                            <Style TargetType="Ellipse">
-                                                                <Setter Property="Fill" Value="{DynamicResource FlareAccentBrush}" />
-                                                                <Style.Triggers><DataTrigger Binding="{Binding IsValid}" Value="False"><Setter Property="Fill" Value="{DynamicResource DangerBrush}" /></DataTrigger></Style.Triggers>
-                                                            </Style>
-                                                        </Ellipse.Style>
-                                                    </Ellipse>
-                                                    <TextBlock Text="{Binding StatusText}" FontSize="11" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="4,0,8,0">
-                                                    <Button Content="Edit" Command="{Binding DataContext.EditSpecLinkCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource QuietButton}" Margin="0,0,4,0" Padding="9,4" MinHeight="30" ToolTip="Change the resource name or URL" AutomationProperties.Name="{Binding Item, StringFormat='Edit {0}'}" />
-                                                    <Button Content="Delete" Command="{Binding DataContext.RemoveSpecLinkCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource QuietButton}" Foreground="{DynamicResource DangerBrush}" Padding="9,4" MinHeight="30" ToolTip="Remove this URL from the current quote" AutomationProperties.Name="{Binding Item, StringFormat='Delete {0}'}" />
-                                                </StackPanel>
-                                            </Grid>
-                                            <Grid x:Name="EditingRow" Visibility="Collapsed" Background="{DynamicResource SurfaceSubtleBrush}" Margin="0" MinHeight="58">
-                                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="170" /><ColumnDefinition Width="*" /><ColumnDefinition Width="160" /></Grid.ColumnDefinitions>
-                                                <TextBox Text="{Binding EditingLabel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="10,8,4,8" VerticalAlignment="Center" ToolTip="Name this resource, for example Product Sheet or Installation Manual." AutomationProperties.Name="Resource name" />
-                                                <TextBox Grid.Column="1" Text="{Binding EditingUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="4,8" VerticalAlignment="Center" ToolTip="Use an approved HTTPS link from Flare Fireplaces or Flare Order." AutomationProperties.Name="Edit resource URL" />
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,8,0">
-                                                    <Button Content="Save" Command="{Binding DataContext.SaveSpecLinkCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource PrimaryButton}" Padding="10,4" MinHeight="30" Margin="0,0,4,0" AutomationProperties.Name="Save resource changes" />
-                                                    <Button Content="Cancel" Command="{Binding DataContext.CancelSpecLinkEditCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource QuietButton}" Padding="8,4" MinHeight="30" AutomationProperties.Name="Cancel resource changes" />
-                                                </StackPanel>
-                                                <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding ValidationMessage}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" Margin="12,0,12,5" />
-                                            </Grid>
-                                        </Grid>
-                                    </Border>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding IsEditing}" Value="True">
-                                            <Setter TargetName="ReadOnlyRow" Property="Visibility" Value="Collapsed" />
-                                            <Setter TargetName="EditingRow" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                    <Border Grid.Row="2"
-                            Background="{DynamicResource SurfaceBrush}"
-                            BorderBrush="{DynamicResource DropdownOptionBorderBrush}"
-                            BorderThickness="0,1,0,0"
-                            Padding="10,8">
-                        <StackPanel>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="170" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="110" />
-                                </Grid.ColumnDefinitions>
-
-                                <TextBox Text="{Binding ManualUrlToolName, UpdateSourceTrigger=PropertyChanged}"
-                                         Height="32"
-                                         Margin="0,0,8,0"
-                                         Padding="8,4"
-                                         ToolTip="Tool name, for example Installation Manual or Custom Link"
-                                         AutomationProperties.Name="Custom resource name" />
-
-                                <TextBox Grid.Column="1"
-                                         Text="{Binding ManualUrlValue, UpdateSourceTrigger=PropertyChanged}"
-                                         Height="32"
-                                         Margin="0,0,8,0"
-                                         Padding="8,4"
-                                         ToolTip="Paste an approved HTTPS link from Flare Fireplaces or Flare Order."
-                                         AutomationProperties.Name="Custom resource URL" />
-
-                                <Button Grid.Column="2"
-                                        Content="Add URL"
-                                        Command="{Binding AddManualUrlCommand}"
-                                        Style="{StaticResource PrimaryButton}"
-                                        Height="32" />
-                            </Grid>
-                            <TextBlock Text="{Binding SpecLinkValidationMessage}" Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0" />
-
-                            <Border Margin="0,10,0,0" Padding="12" CornerRadius="10" Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1">
-                                <StackPanel>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                            <TextBlock Text="{Binding FireplacePhotoSummary}" FontWeight="SemiBold" FontSize="12" />
-                                            <TextBlock Text="{Binding PhotoAttachmentSizeText}" Style="{StaticResource MutedText}" FontSize="10.5" />
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Content="Attach photos" Command="{Binding ChooseFireplacePhotoCommand}" Height="32" Padding="12,5" ToolTip="Choose photos to include with this quote email." AutomationProperties.Name="Attach fireplace photos" />
-                                        <Button Grid.Column="2" Content="Clear all" Command="{Binding ClearFireplacePhotoCommand}" Style="{StaticResource QuietButton}" Height="32" Padding="10,5" Margin="6,0,0,0" ToolTip="Remove all attached photos from this quote." AutomationProperties.Name="Remove all photos" />
-                                    </Grid>
-                                    <ScrollViewer x:Name="FireplacePhotosScroller" MaxHeight="118"
-                                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                                  ClipToBounds="True" Margin="0,7,0,0">
-                                        <ItemsControl ItemsSource="{Binding FireplacePhotoItems}">
+                                          ClipToBounds="True" Padding="16,4,16,8">
+                                <Grid VerticalAlignment="Top">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="222" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                  MaxHeight="486" VerticalAlignment="Top" Padding="0,0,4,0">
+                                        <ItemsControl ItemsSource="{Binding UrlVerificationFireplaces}" AutomationProperties.Name="Fireplaces on this quote">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Border Padding="9,5" Margin="0,0,0,4" CornerRadius="7" Background="{DynamicResource SurfaceSubtleBrush}">
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                                            <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12" Margin="0,0,10,0" ToolTip="{Binding Path}" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding SizeText}" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                            <Button Grid.Column="2" Content="×" Command="{Binding DataContext.RemoveFireplacePhotoCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource ChipRemoveButton}" ToolTip="Remove this photo from the quote" AutomationProperties.Name="{Binding FileName, StringFormat='Remove photo {0}'}" />
-                                                        </Grid>
-                                                    </Border>
+                                                    <Button Command="{Binding DataContext.SelectUrlVerificationFireplaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" HorizontalContentAlignment="Stretch"
+                                                            Padding="12" Margin="0,0,0,10" ToolTip="{Binding UrlHeading}"
+                                                            AutomationProperties.Name="{Binding UrlHeading}" AutomationProperties.ItemStatus="{Binding StatusText}">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                                <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+                                                                <Setter Property="BorderThickness" Value="2" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                                        <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                        <StackPanel>
+                                                            <DockPanel>
+                                                                <Border Width="23" Height="23" CornerRadius="12" DockPanel.Dock="Left" Background="{DynamicResource ControlPressedBrush}">
+                                                                    <TextBlock Text="{Binding Index}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" />
+                                                                </Border>
+                                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding StatusGlyph}" Margin="0,0,5,0">
+                                                                        <TextBlock.Style>
+                                                                            <Style TargetType="TextBlock">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsValid}" Value="False"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </TextBlock.Style>
+                                                                    </TextBlock>
+                                                                    <TextBlock Text="{Binding StatusText}" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </DockPanel>
+                                                            <Image Source="{Binding ImagePath}" Height="78" Width="164" Stretch="Uniform"
+                                                                   RenderOptions.BitmapScalingMode="HighQuality" Margin="0,6,0,10" />
+                                                            <TextBlock Text="{Binding ModelCode}" FontWeight="SemiBold" FontSize="16" TextAlignment="Center" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding StyleLabel}" Style="{StaticResource MutedText}" TextAlignment="Center" FontSize="12" Margin="0,3,0,0" />
+                                                            <TextBlock Text="{Binding FireplaceLocation}" TextAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12" Margin="0,4,0,0">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding FireplaceLocation}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </Button>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </ScrollViewer>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </Border>
-                </Grid>
-            </Border>
-        </Grid>
-    </Border>
-</StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <Border Style="{StaticResource GlassCard}" Padding="14" Background="{DynamicResource SurfaceSubtleBrush}">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource HelpButton}"
+                                                            ToolTip="Hover over a resource to see its full URL. Only approved HTTPS links from Flare Fireplaces or Flare Order can open."
+                                                            AutomationProperties.Name="Help with fireplace resource links" />
+                                                    <TextBlock Text="{Binding SelectedUrlVerificationSummary}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                                <TextBlock Text="No links for this fireplace. Add a resource below if needed." Margin="0,6,0,10">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedUrlVerificationRows.Count}" Value="0">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <ItemsControl ItemsSource="{Binding SelectedUrlVerificationRows}" Margin="-5,0,-5,0">
+                                                    <ItemsControl.Resources>
+                                                        <Style x:Key="ResourceAction" TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                                            <Setter Property="Width" Value="32" />
+                                                            <Setter Property="Height" Value="32" />
+                                                            <Setter Property="MinHeight" Value="32" />
+                                                        </Style>
+                                                    </ItemsControl.Resources>
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource ControlBorderBrush}"
+                                                                    BorderThickness="1" CornerRadius="10" Margin="5,0,5,9" Padding="5">
+                                                                <Grid>
+                                                                    <Grid x:Name="ReadOnlyRow" VerticalAlignment="Center">
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="*" />
+                                                                            <ColumnDefinition Width="Auto" />
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <Button x:Name="OpenResourceButton" Click="OpenReviewResource_Click" IsEnabled="{Binding IsValid}"
+                                                                                ToolTip="{Binding Url}" ToolTipService.ShowOnDisabled="True" ToolTipService.InitialShowDelay="250"
+                                                                                Padding="11,7" HorizontalContentAlignment="Stretch"
+                                                                                AutomationProperties.Name="{Binding Item, StringFormat='Open {0}'}"
+                                                                                AutomationProperties.HelpText="{Binding Url}" AutomationProperties.ItemStatus="{Binding StatusText}">
+                                                                            <DockPanel>
+                                                                                <Viewbox DockPanel.Dock="Right" Height="13" Width="13" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                                                    <Path Data="M7,3 H2 V14 H13 V9 M9,1 H15 V7 M15,1 L7,9" Stroke="{DynamicResource FlareTextBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" />
+                                                                                </Viewbox>
+                                                                                <StackPanel VerticalAlignment="Center">
+                                                                                    <TextBlock Text="{Binding Item}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                                                    <TextBlock x:Name="LinkWarning" Visibility="Collapsed" Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource DangerBrush}" />
+                                                                                </StackPanel>
+                                                                            </DockPanel>
+                                                                        </Button>
+                                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0" VerticalAlignment="Center">
+                                                                            <Button x:Name="CopyResourceButton" Click="CopyReviewResource_Click" Style="{StaticResource ResourceAction}"
+                                                                                    ToolTip="Copy URL" AutomationProperties.Name="{Binding Item, StringFormat='Copy {0} URL'}">
+                                                                                <Viewbox Height="14" Width="14"><Path Data="{StaticResource DuplicateIconGeometry}" Stroke="{DynamicResource FlareMutedTextBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" /></Viewbox>
+                                                                            </Button>
+                                                                            <Button Command="{Binding DataContext.EditSpecLinkCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                                                                    Style="{StaticResource ResourceAction}" ToolTip="Edit name or URL" AutomationProperties.Name="{Binding Item, StringFormat='Edit {0}'}">
+                                                                                <Viewbox Height="14" Width="14"><Path Data="{StaticResource EditIconGeometry}" Stroke="{DynamicResource FlareMutedTextBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" /></Viewbox>
+                                                                            </Button>
+                                                                            <Button Command="{Binding DataContext.RemoveSpecLinkCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                                                                    Style="{StaticResource ResourceAction}" ToolTip="Delete this link from the quote" AutomationProperties.Name="{Binding Item, StringFormat='Delete {0}'}">
+                                                                                <Viewbox Height="14" Width="14"><Path Data="M2,4 H14 M6,4 V2 H10 V4 M4,4 L5,14 H11 L12,4 M7,7 V11 M9,7 V11" Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.35" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Viewbox>
+                                                                            </Button>
+                                                                        </StackPanel>
+                                                                    </Grid>
+                                                                    <StackPanel x:Name="EditingRow" Visibility="Collapsed" Margin="4">
+                                                                        <TextBox Text="{Binding EditingLabel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="Resource name" AutomationProperties.Name="Resource name" />
+                                                                        <TextBox Text="{Binding EditingUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" ToolTip="Use an approved HTTPS link from Flare Fireplaces or Flare Order." AutomationProperties.Name="Edit resource URL" />
+                                                                        <TextBlock Text="{Binding ValidationMessage}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
+                                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                                                                            <Button Content="Cancel" Command="{Binding DataContext.CancelSpecLinkEditCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource QuietButton}" Padding="8,4" MinHeight="30" AutomationProperties.Name="Cancel resource changes" />
+                                                                            <Button Content="Save" Command="{Binding DataContext.SaveSpecLinkCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource PrimaryButton}" Padding="14,4" MinHeight="30" Margin="4,0,0,0" AutomationProperties.Name="Save resource changes" />
+                                                                        </StackPanel>
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </Border>
+                                                            <DataTemplate.Triggers>
+                                                                <DataTrigger Binding="{Binding IsValid}" Value="False">
+                                                                    <Setter TargetName="LinkWarning" Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                                    <Setter TargetName="ReadOnlyRow" Property="Visibility" Value="Collapsed" />
+                                                                    <Setter TargetName="EditingRow" Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </DataTemplate.Triggers>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Margin="0,5,0,0" Padding="0,11,0,0">
+                                                    <StackPanel>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="1.1*" />
+                                                                <ColumnDefinition Width="2.5*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Margin="0,0,10,0">
+                                                                <TextBlock Text="Resource name" Style="{StaticResource MutedText}" Margin="0,0,0,5" FontSize="12" />
+                                                                <TextBox Text="{Binding ManualUrlToolName, UpdateSourceTrigger=PropertyChanged}"
+                                                                         AutomationProperties.Name="Custom resource name" ToolTip="For example, Installation Manual" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                                                <TextBlock Text="Resource URL" Style="{StaticResource MutedText}" Margin="0,0,0,5" FontSize="12" />
+                                                                <TextBox Text="{Binding ManualUrlValue, UpdateSourceTrigger=PropertyChanged}"
+                                                                         AutomationProperties.Name="Custom resource URL" ToolTip="Paste an approved HTTPS link from Flare Fireplaces or Flare Order." />
+                                                            </StackPanel>
+                                                            <Button Grid.Column="2" VerticalAlignment="Bottom" Content="Add URL" Command="{Binding AddManualUrlCommand}"
+                                                                    Padding="19,6" AutomationProperties.Name="Add URL to selected fireplace" />
+                                                        </Grid>
+                                                        <TextBlock Text="{Binding SpecLinkValidationMessage}" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0" Foreground="{DynamicResource WarningBrush}">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding SpecLinkValidationMessage}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource GlassCard}" Background="{DynamicResource SurfaceSubtleBrush}" Margin="0,12,0,0" Padding="14,12">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                                        <Button Content="Attach photos" Command="{Binding ChooseFireplacePhotoCommand}" Padding="14,5"
+                                                                ToolTip="Choose photos to include with this quote email." AutomationProperties.Name="Attach fireplace photos" />
+                                                        <Button Content="Clear all" Command="{Binding ClearFireplacePhotoCommand}" Padding="10,5" Margin="6,0,0,0"
+                                                                ToolTip="Remove all photos from this quote." AutomationProperties.Name="Remove all photos">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding FireplacePhotoPaths.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
+                                                    </StackPanel>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="Email attachments" FontSize="14" FontWeight="SemiBold" />
+                                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                            <TextBlock Text="{Binding FireplacePhotoSummary}" Style="{StaticResource MutedText}" FontSize="12" />
+                                                            <TextBlock Text="{Binding PhotoAttachmentSizeText}" Style="{StaticResource MutedText}" FontSize="12" Margin="10,0,0,0" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <ScrollViewer x:Name="FireplacePhotosScroller" MaxHeight="118" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
+                                                    <ItemsControl ItemsSource="{Binding FireplacePhotoItems}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border Padding="9,5" Margin="0,6,0,0" CornerRadius="7" Background="{DynamicResource SurfaceRaisedBrush}">
+                                                                    <DockPanel>
+                                                                        <Button DockPanel.Dock="Right" Content="×" Command="{Binding DataContext.RemoveFireplacePhotoCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                                CommandParameter="{Binding}" Style="{StaticResource ChipRemoveButton}" ToolTip="Remove this photo from the quote" AutomationProperties.Name="{Binding FileName, StringFormat='Remove photo {0}'}" />
+                                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                                        <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12" Margin="0,0,10,0" ToolTip="{Binding Path}" />
+                                                                    </DockPanel>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
                             </ScrollViewer>
 
                             <!-- FullWidthSpecLinksActionFooter -->
-                            <Grid x:Name="SpecLinksActionFooter" Grid.Row="4">
+                            <Grid x:Name="SpecLinksActionFooter" Grid.Row="4" Margin="16,0,16,14">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="150" />
@@ -1235,148 +1315,160 @@
 
                         <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="18,15,18,13">
                             <StackPanel>
-                                <TextBlock Text="ON THIS QUOTE" Style="{StaticResource EyebrowText}" />
+
                                 <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                     <TextBlock Text="Fireplaces" FontSize="17" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding FireplaceCountText}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource FlareMutedTextBrush}" Margin="8,0,0,0" />
+                                    <TextBlock Text="{Binding FireplaceCountText}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource FlareAccentBrush}" Margin="8,0,0,0" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
 
                         <Grid Grid.Row="1">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="14,12,10,12">
-                                <ScrollViewer.Style>
-                                    <Style TargetType="ScrollViewer">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HasFireplacesOnQuote}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </ScrollViewer.Style>
-                                <ItemsControl ItemsSource="{Binding Fireplaces}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Button Command="{Binding DataContext.EditFireplaceCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,0,10" HorizontalContentAlignment="Stretch" Cursor="Hand" ToolTip="Edit this fireplace. Drag its handle or press Alt+Up or Alt+Down to reorder it." AutomationProperties.Name="{Binding DisplayName, StringFormat='Edit {0}'}" AutomationProperties.HelpText="Press Alt+Up or Alt+Down to reorder this fireplace.">
-                                                <Button.InputBindings>
-                                                    <KeyBinding Key="Up" Modifiers="Alt"
-                                                                Command="{Binding DataContext.MoveFireplaceUpCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                CommandParameter="{Binding}" />
-                                                    <KeyBinding Key="Down" Modifiers="Alt"
-                                                                Command="{Binding DataContext.MoveFireplaceDownCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                CommandParameter="{Binding}" />
-                                                </Button.InputBindings>
-                                                <Button.Template>
-                                                    <ControlTemplate TargetType="Button">
-                                                        <ContentPresenter HorizontalAlignment="Stretch" />
-                                                    </ControlTemplate>
-                                                </Button.Template>
-                                                <Border Tag="FireplaceSummaryCard"
-                                                        Background="{DynamicResource SurfaceSubtleBrush}"
-                                                        BorderBrush="{DynamicResource DividerBrush}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="11"
-                                                        Padding="12,11"
-                                                        SnapsToDevicePixels="True">
-                                                    <StackPanel>
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="Auto" />
-                                                                <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <Border Grid.Column="0"
-                                                                    Width="20"
-                                                                    Margin="-3,0,7,0"
-                                                                    Tag="FireplaceDragHandle"
-                                                                    Cursor="Arrow"
-                                                                    Background="Transparent"
-                                                                    ToolTip="Click and drag to reorder this fireplace">
-                                                                <TextBlock Text="⋮⋮"
-                                                                           FontSize="15"
-                                                                           Foreground="{DynamicResource FlareMutedTextBrush}"
-                                                                           HorizontalAlignment="Center"
+                                <StackPanel>
+                                <Border x:Name="CurrentCard" Visibility="{Binding HasCurrentCard, Converter={StaticResource VisibleWhenTrue}}"
+                                            Padding="13" Margin="0,0,0,10" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource FlareAccentBrush}"
+                                            Background="{DynamicResource SurfaceSubtleBrush}">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding FireplaceQuantity, StringFormat='Qty {0}'}"
+                                                           Style="{StaticResource MutedText}" FontWeight="SemiBold" FontSize="11" />
+                                                <TextBlock Text="{Binding CurrentCardStatus}" Style="{StaticResource EyebrowText}" />
+                                            </DockPanel>
+                                            <Image Source="{Binding SelectedStyleImagePath}" Height="68" Stretch="Uniform" HorizontalAlignment="Center"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" Margin="0,10,0,2"
+                                                   Visibility="{Binding HasSelectedStyle, Converter={StaticResource VisibleWhenTrue}}" />
+                                            <TextBlock Text="{Binding CurrentFireplaceLabel}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,9,0,4" />
+                                            <TextBlock Text="{Binding LeadTime}" Style="{StaticResource MutedText}" FontSize="11" TextWrapping="Wrap" />
+                                            <ItemsControl ItemsSource="{Binding SelectedFeatures}" Margin="0,5,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate><TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0" /></DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Text="{Binding ClassicMediaChoice.DisplayName, TargetNullValue='', FallbackValue=''}"
+                                                       TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0" />
+                                            <ItemsControl ItemsSource="{Binding SelectedAdditionalClassicMedia}" DisplayMemberPath="DisplayName" />
+                                            <ItemsControl ItemsSource="{Binding SelectedPremiumMedia}" DisplayMemberPath="DisplayName" />
+                                        </StackPanel>
+                                    </Border>
+                                    <ItemsControl ItemsSource="{Binding Fireplaces}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Command="{Binding DataContext.EditFireplaceCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,0,10" HorizontalContentAlignment="Stretch" Cursor="Hand" ToolTip="Edit this fireplace. Drag its handle or press Alt+Up or Alt+Down to reorder it." AutomationProperties.Name="{Binding DisplayName, StringFormat='Edit {0}'}" AutomationProperties.HelpText="Press Alt+Up or Alt+Down to reorder this fireplace.">
+                                                    <Button.InputBindings>
+                                                        <KeyBinding Key="Up" Modifiers="Alt"
+                                                                    Command="{Binding DataContext.MoveFireplaceUpCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}" />
+                                                        <KeyBinding Key="Down" Modifiers="Alt"
+                                                                    Command="{Binding DataContext.MoveFireplaceDownCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}" />
+                                                    </Button.InputBindings>
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <ContentPresenter HorizontalAlignment="Stretch" />
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                    <Border Tag="FireplaceSummaryCard"
+                                                            Background="{DynamicResource SurfaceSubtleBrush}"
+                                                            BorderBrush="{DynamicResource DividerBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="11"
+                                                            Padding="12,11"
+                                                            SnapsToDevicePixels="True">
+                                                        <StackPanel>
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <Border Grid.Column="0"
+                                                                        Width="20"
+                                                                        Margin="-3,0,7,0"
+                                                                        Tag="FireplaceDragHandle"
+                                                                        Cursor="Arrow"
+                                                                        Background="Transparent"
+                                                                        ToolTip="Click and drag to reorder this fireplace">
+                                                                    <TextBlock Text="⋮⋮"
+                                                                               FontSize="15"
+                                                                               Foreground="{DynamicResource FlareMutedTextBrush}"
+                                                                               HorizontalAlignment="Center"
+                                                                               VerticalAlignment="Center" />
+                                                                </Border>
+                                                                <TextBlock Grid.Column="1"
+                                                                           Text="{Binding DisplayName}"
+                                                                           FontWeight="SemiBold"
+                                                                           FontSize="13"
+                                                                           TextTrimming="CharacterEllipsis"
                                                                            VerticalAlignment="Center" />
-                                                            </Border>
-                                                            <TextBlock Grid.Column="1"
-                                                                       Text="{Binding DisplayName}"
-                                                                       FontWeight="SemiBold"
-                                                                       FontSize="13"
-                                                                       TextTrimming="CharacterEllipsis"
-                                                                       VerticalAlignment="Center" />
-                                                            <Border Grid.Column="2" Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="11" Padding="8,3" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding QuantityDisplay}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource FlareMutedTextBrush}" />
-                                                            </Border>
-                                                            <Button Grid.Column="3" Content="×" Style="{StaticResource ChipRemoveButton}"
-                                                                    PreviewMouseLeftButtonDown="FireplaceRemove_PreviewMouseLeftButtonDown"
-                                                                    Command="{Binding DataContext.RemoveFireplaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                    CommandParameter="{Binding}" Margin="8,0,0,0" ToolTip="Remove this fireplace from the quote"
-                                                                    AutomationProperties.Name="{Binding DisplayName, StringFormat='Remove {0}'}" />
-                                                        </Grid>
-                                                        <Grid Margin="0,4,0,0">
-                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                                            <TextBlock Text="{Binding DetailLine}" Style="{StaticResource MutedText}" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                            <Button Grid.Column="1" Command="{Binding DataContext.DuplicateFireplaceCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource QuietButton}" MinHeight="24" Padding="6,2" Margin="6,0,-5,0" ToolTip="Add a separate copy of this fireplace with the same options." AutomationProperties.Name="{Binding DisplayName, StringFormat='Duplicate {0}'}">
-                                                                <StackPanel Orientation="Horizontal"><Viewbox Width="12" Height="12" Margin="0,0,5,0"><Path Data="{StaticResource DuplicateIconGeometry}" Stroke="{DynamicResource FlareMutedTextBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" /></Viewbox><TextBlock Text="Duplicate" FontSize="10.5" /></StackPanel>
-                                                            </Button>
-                                                        </Grid>
-                                                        <WrapPanel Margin="0,9,0,-5">
-                                                            <Border Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5">
-                                                                <StackPanel Orientation="Horizontal">
-                                                                    <Viewbox Width="10" Height="10" Margin="0,0,5,0"><Path Data="{StaticResource ClockIconGeometry}" Stroke="{DynamicResource FlareMutedTextBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Viewbox>
-                                                                    <TextBlock Text="{Binding LeadTime}" FontSize="10.5" Foreground="{DynamicResource FlareMutedTextBrush}" />
-                                                                </StackPanel>
-                                                            </Border>
-                                                            <Border Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5">
-                                                                <Border.Style>
-                                                                    <Style TargetType="Border">
-                                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                                        <Style.Triggers><DataTrigger Binding="{Binding HasDiscount}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
-                                                                    </Style>
-                                                                </Border.Style>
-                                                                <TextBlock Text="{Binding DiscountDisplay}" FontSize="10.5" Foreground="{DynamicResource FlareMutedTextBrush}" />
-                                                            </Border>
-                                                            <ItemsControl ItemsSource="{Binding Features}">
-                                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                                                <ItemsControl.ItemTemplate><DataTemplate><Border Background="{DynamicResource FlareFeatureChipBrush}" BorderBrush="{DynamicResource FlareFeatureChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5"><TextBlock Text="{Binding DisplayName}" FontSize="10.5" /></Border></DataTemplate></ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                            <ItemsControl ItemsSource="{Binding PremiumMedia}">
-                                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                                                <ItemsControl.ItemTemplate><DataTemplate><Border Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5"><TextBlock Text="{Binding DisplayName}" FontSize="10.5" TextTrimming="CharacterEllipsis" /></Border></DataTemplate></ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                            <Border Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5">
-                                                                <Border.Style>
-                                                                    <Style TargetType="Border">
-                                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding HasClassicMedia}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Border.Style>
-                                                                <TextBlock Text="{Binding ClassicMediaSummary}" FontSize="10.5" TextTrimming="CharacterEllipsis" />
-                                                            </Border>
-                                                        </WrapPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
+                                                                <Border Grid.Column="2" Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="11" Padding="8,3" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding QuantityDisplay}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource FlareMutedTextBrush}" />
+                                                                </Border>
+                                                                <Button Grid.Column="3" Content="×" Style="{StaticResource ChipRemoveButton}"
+                                                                        PreviewMouseLeftButtonDown="FireplaceRemove_PreviewMouseLeftButtonDown"
+                                                                        Command="{Binding DataContext.RemoveFireplaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                        CommandParameter="{Binding}" Margin="8,0,0,0" ToolTip="Remove this fireplace from the quote"
+                                                                        AutomationProperties.Name="{Binding DisplayName, StringFormat='Remove {0}'}" />
+                                                            </Grid>
+                                                            <Grid Margin="0,4,0,0">
+                                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding DetailLine}" Style="{StaticResource MutedText}" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                <Button Grid.Column="1" Command="{Binding DataContext.DuplicateFireplaceCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource QuietButton}" MinHeight="24" Padding="6,2" Margin="6,0,-5,0" ToolTip="Add a separate copy of this fireplace with the same options." AutomationProperties.Name="{Binding DisplayName, StringFormat='Duplicate {0}'}">
+                                                                    <StackPanel Orientation="Horizontal"><Viewbox Width="12" Height="12" Margin="0,0,5,0"><Path Data="{StaticResource DuplicateIconGeometry}" Stroke="{DynamicResource FlareMutedTextBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" /></Viewbox><TextBlock Text="Duplicate" FontSize="10.5" /></StackPanel>
+                                                                </Button>
+                                                            </Grid>
+                                                            <WrapPanel Margin="0,9,0,-5">
+                                                                <Border Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Viewbox Width="10" Height="10" Margin="0,0,5,0"><Path Data="{StaticResource ClockIconGeometry}" Stroke="{DynamicResource FlareMutedTextBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Viewbox>
+                                                                        <TextBlock Text="{Binding LeadTime}" FontSize="10.5" Foreground="{DynamicResource FlareMutedTextBrush}" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                                <Border Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                            <Style.Triggers><DataTrigger Binding="{Binding HasDiscount}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <TextBlock Text="{Binding DiscountDisplay}" FontSize="10.5" Foreground="{DynamicResource FlareMutedTextBrush}" />
+                                                                </Border>
+                                                                <ItemsControl ItemsSource="{Binding Features}">
+                                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                                    <ItemsControl.ItemTemplate><DataTemplate><Border Background="{DynamicResource FlareFeatureChipBrush}" BorderBrush="{DynamicResource FlareFeatureChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5"><TextBlock Text="{Binding DisplayName}" FontSize="10.5" /></Border></DataTemplate></ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                                <ItemsControl ItemsSource="{Binding PremiumMedia}">
+                                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                                    <ItemsControl.ItemTemplate><DataTemplate><Border Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5"><TextBlock Text="{Binding DisplayName}" FontSize="10.5" TextTrimming="CharacterEllipsis" /></Border></DataTemplate></ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                                <Border Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding HasClassicMedia}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <TextBlock Text="{Binding ClassicMediaSummary}" FontSize="10.5" TextTrimming="CharacterEllipsis" />
+                                                                </Border>
+                                                            </WrapPanel>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
 
-                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24,0">
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HasFireplacesOnQuote}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
-                                <Border Width="52" Height="52" CornerRadius="26" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" HorizontalAlignment="Center" Margin="0,0,0,12">
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24,0"
+                                    Visibility="{Binding IsQuoteEmpty, Converter={StaticResource VisibleWhenTrue}}">
+                            <Border Width="52" Height="52" CornerRadius="26" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" HorizontalAlignment="Center" Margin="0,0,0,12">
                                     <Path Data="M15,3 C16,7 21,8 21,14 C21,19 18,23 12,23 C7,23 4,19 4,14 C4,10 7,7 10,4 C10,8 12,10 14,11 C15,9 15,6 15,3 Z" Stroke="{DynamicResource FlareMutedTextBrush}" StrokeThickness="1.2" Stretch="Uniform" Margin="15" />
                                 </Border>
-                                <TextBlock Text="No fireplaces yet" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                <TextBlock Text="Your fireplaces will appear here" TextWrapping="Wrap" TextAlignment="Center" FontWeight="SemiBold" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Grid>
 
