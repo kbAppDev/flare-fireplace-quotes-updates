@@ -157,11 +157,14 @@ public sealed class QuestPdfQuotePdfService : IQuotePdfService
 
                     col.Item().PaddingTop(8).Element(c => IncludedParagraph(c, new[] { fireplace }, request));
 
+                    // Shared features have their own fallback links. Keep those off Four-Sided pages too.
+                    var fourSided = FireplaceModelClassifier.IsFourSidedQuote(fireplace);
                     var optionalRows =
                         fireplace.OptionalFeatures
-                            .Select(line => new OptionalPdfRow(PdfFeatureName(line.Feature), line.Description,
-                                                               Math.Max(1, line.Quantity), line.Price,
-                                                               FeaturePdfUrl(line, resourceLinkSet)))
+                            .Select(line => new OptionalPdfRow(
+                                fourSided && IsDoubleGlass(line) ? "Passive Double Glass" : PdfFeatureName(line.Feature),
+                                line.Description, Math.Max(1, line.Quantity), line.Price,
+                                fourSided ? string.Empty : FeaturePdfUrl(line, resourceLinkSet)))
                             .ToList();
 
                     if (optionalRows.Count > 0)
@@ -383,10 +386,27 @@ public sealed class QuestPdfQuotePdfService : IQuotePdfService
         return "Classic Media";
     }
 
+    private static bool IsDoubleGlass(PriceLine line) =>
+        line.Sku.StartsWith("DGFS", StringComparison.OrdinalIgnoreCase) ||
+        line.Feature.Contains("Double Glass", StringComparison.OrdinalIgnoreCase);
+
     private static IncludedCopy IncludedText(PricedFireplaceQuote fp, QuoteRequest request)
     {
         var media =
             IncludedClassicMediaText(fp.ClassicMediaDisplay, request.ClassicMedia.FirstOrDefault()?.DisplayName);
+
+        if (FireplaceModelClassifier.IsFourSidedQuote(fp))
+        {
+            var screens = fp.OptionalFeatures.Any(IsDoubleGlass) ? string.Empty : "Invisible Mesh Safety Screens, ";
+            var powerVented = fp.OptionalFeatures.Any(line =>
+                line.Sku.Equals("100IPV", StringComparison.OrdinalIgnoreCase) ||
+                line.Feature.Equals("Power Vent", StringComparison.OrdinalIgnoreCase));
+            var adapter = powerVented ? "5 x 8" : "8 x 11";
+            return new IncludedCopy(
+                "Included With Your Four-Sided Fireplace: ",
+                $"Power Adapter, Wall Switch, SIT ProFlame II Remote, {media}, RGB LEDs, {screens}" +
+                $"and {adapter} Vent Adapter. Free shipping on qualifying U.S. shipments. Liftgate fees may apply.");
+        }
 
         // OD/IO included copy guard
         if (IsIndoorOutdoorSeeThroughIncludedCopy(fp))
@@ -610,14 +630,54 @@ public sealed class QuestPdfQuotePdfService : IQuotePdfService
     private static ResourceLinkSet? ResolvePageResourceLinkSet(IReadOnlyList<ResourceLinkSet>? sets,
                                                                PricedFireplaceQuote fireplace, int pageIndex)
     {
-        if (sets is not null && pageIndex >= 0 && pageIndex < sets.Count)
-            return sets[pageIndex];
+        if (sets is null || sets.Count == 0)
+            return null;
 
-        return FindMatchingResourceLinkSet(sets, fireplace);
+        var positional = pageIndex >= 0 && pageIndex < sets.Count ? sets[pageIndex] : null;
+        if (FireplaceModelClassifier.IsFourSidedQuote(fireplace))
+        {
+            // Do not borrow a different model's dimensions, even when a mixed quote is reordered.
+            var size = fireplace.Size;
+            var height = fireplace.GlassHeight;
+            foreach (var code in new[] { fireplace.ModelNumber, fireplace.BaseLine.Sku, fireplace.Model })
+            {
+                if (!FireplaceModelClassifier.TryDecodeFourSided(code, out var width, out var glass) ||
+                    width.Length == 0 || glass.Length == 0)
+                    continue;
+                size = width;
+                height = glass;
+                break;
+            }
+
+            if (!FireplaceModelClassifier.IsFourSidedSize(size) || !FireplaceModelClassifier.IsFourSidedHeight(height))
+                return null;
+
+            bool Matches(ResourceLinkSet set) =>
+                FireplaceModelClassifier.TryDecodeFourSided(set.ModelNumber, out var width, out var glass) &&
+                width == size && glass == height &&
+                (string.IsNullOrWhiteSpace(set.FireplaceLocation) ||
+                 string.Equals(set.FireplaceLocation.Trim(), fireplace.FireplaceLocation.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (positional is not null && Matches(positional))
+                return positional;
+            var matches = sets.Where(Matches).Take(2).ToArray();
+            return matches.Length == 1 ? matches[0] : null;
+        }
+
+        if (positional is not null && !FireplaceModelClassifier.IsFourSided(positional.ModelNumber))
+            return positional;
+
+        return FindMatchingResourceLinkSet(
+            sets?.Where(set => !FireplaceModelClassifier.IsFourSided(set.ModelNumber)).ToList(), fireplace);
     }
 
     private static string FireplacePdfUrl(ResourceLinkSet? set, PricedFireplaceQuote fp)
     {
+        if (FireplaceModelClassifier.IsFourSidedQuote(fp))
+            return set is not null && set.Links.TryGetValue("Dimensions", out var dimensions)
+                ? CleanPdfUrl(dimensions)
+                : string.Empty;
+
         return FirstValidUrl(fp.BaseLine.Url,
                              PreferredResourceUrl(set, "Product Sheet", "Product", "3-Part Spec", "Specification",
                                                   "Spec", "Dimension File", "Dimensions", "Framing Guide",

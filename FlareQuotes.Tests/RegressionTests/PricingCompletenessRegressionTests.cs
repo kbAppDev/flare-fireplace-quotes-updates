@@ -38,9 +38,9 @@ public sealed class PricingCompletenessRegressionTests
     }
 
     [Theory]
-    [InlineData("pricing.xlsx")]
-    [InlineData("pricing-2027.xlsx")]
-    public async Task FourSidedLineCannotUseFrontFacingPriceInAMixedQuote(string workbook)
+    [InlineData("pricing.xlsx", 11263, 34220)]
+    [InlineData("pricing-2027.xlsx", 11827, 35931)]
+    public async Task FourSidedLineCannotUseFrontFacingPriceInAMixedQuote(string workbook, int front, int fourSided)
     {
         var request = BuildKnownFireplaceRequest();
         request.Fireplaces.Add(new FireplaceQuote
@@ -53,8 +53,16 @@ public sealed class PricingCompletenessRegressionTests
         var path = Path.Combine(Path.GetDirectoryName(PricingPath())!, workbook);
         var result = await new ClosedXmlPriceBookService().BuildPricedQuoteAsync(
             request, path, TestContext.Current.CancellationToken);
-        Assert.False(result.Success);
-        Assert.Contains("manual pricing", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(2, result.Fireplaces.Count);
+        Assert.Equal("DVFF60R", result.Fireplaces[0].BaseLine.Sku);
+        Assert.Equal((decimal)front, result.Fireplaces[0].BaseLine.Price);
+        Assert.Equal("DVFS70H", result.Fireplaces[1].BaseLine.Sku);
+        Assert.Equal((decimal)fourSided, result.Fireplaces[1].BaseLine.Price);
+        Assert.Equal(2, result.ResourceLinks.Count);
+        Assert.NotEmpty(result.ResourceLinks[0].Links);
+        Assert.EndsWith("/FS/CAD/FS70H.DWG", result.ResourceLinks[1].Links["CAD"]);
+        Assert.DoesNotContain(result.ResourceLinks[1].Links.Values, url => result.ResourceLinks[0].Links.ContainsValue(url));
     }
 
     [Fact]

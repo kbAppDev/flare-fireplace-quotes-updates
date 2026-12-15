@@ -1,3 +1,4 @@
+using FlareQuotes.Core.Models;
 using FlareQuotes.Core.Parsing;
 using Xunit;
 
@@ -12,6 +13,80 @@ public sealed class DefaultQuoteRequestParserTests
     {
         var result = new DefaultQuoteRequestParser().Parse(rawRequest);
         Assert.Equal("Front Facing", result.Model);
+    }
+
+    [Theory]
+    [InlineData("Model: Four-Sided\nSize: 70\nGlass Height: 24", "70", "24")]
+    [InlineData("Style: Four Sided (FS)\nSize: 70\nHeight: EH", "70", "30")]
+    [InlineData("Model: Indoor Four-Sided 70 x 24", "70", "24")]
+    [InlineData("Please quote the DVFS70H.", "70", "24")]
+    [InlineData("Please quote: DVFS70H.", "70", "24")]
+    [InlineData("FS Construction\n70 Four Sided Drive\nPlease quote DVFS70EH.", "70", "30")]
+    [InlineData("Flare-FS-50-R", "50", "16")]
+    [InlineData("DV-FS-100-EH", "100", "30")]
+    [InlineData("Model: dvfs60e", "60", "30")]
+    [InlineData("fs-80-h", "80", "24")]
+    [InlineData("4S70H", "70", "24")]
+    [InlineData("DV4S70H", "70", "24")]
+    [InlineData("Model: FS\nFeatures: DGFS50R, SUM50", "", "")]
+    public void DecodesIndoorFourSidedModels(string raw, string width, string height)
+    {
+        var request = new DefaultQuoteRequestParser().Parse(raw);
+
+        Assert.Equal("Four-Sided", request.Model);
+        Assert.Equal(width, request.Size);
+        Assert.Equal(height, request.GlassHeight);
+        Assert.Empty(FireplaceModelClassifier.PricingIssue(request.Model));
+        Assert.Equal(FireplaceType.Indoor, FireplaceModelClassifier.DetectType(request.Model, width));
+    }
+
+    [Theory]
+    [InlineData("FS Construction\nEmail: client@fs.com")]
+    [InlineData("Please quote DG-FS-60-R.")]
+    [InlineData("DGFS70H")]
+    public void ContactNamesAndUpgradeSkusAloneDoNotRequestAFireplace(string text)
+    {
+        Assert.Empty(new DefaultQuoteRequestParser().Parse(text).Model);
+    }
+
+    [Theory]
+    [InlineData("Outdoor Four-Sided")]
+    [InlineData("Commercial Four-Sided")]
+    [InlineData("DVFS70HC")]
+    [InlineData("DVFS70H-OD")]
+    [InlineData("VFS70H")]
+    [InlineData("LDVFS120H")]
+    [InlineData("DVFS45R")]
+    [InlineData("Four-Sided 80 x 28")]
+    public void PreservesUnsupportedFourSidedModelsForValidation(string input)
+    {
+        var request = new DefaultQuoteRequestParser().Parse($"Please quote {input}.");
+
+        Assert.Equal(input, request.Model);
+        Assert.NotEmpty(FireplaceModelClassifier.PricingIssue(request.Model));
+        Assert.Equal(FireplaceType.Unknown, FireplaceModelClassifier.DetectType(request.Model));
+    }
+
+    [Fact]
+    public void PreservesContradictoryFourSidedDimensionsForValidation()
+    {
+        var result = new DefaultQuoteRequestParser().Parse("Model: DVFS70H\nSize: 60\nGlass Height: 30");
+        Assert.Equal("DVFS70H", result.Model);
+        Assert.Equal("60", result.Size);
+        Assert.Equal("30", result.GlassHeight);
+        Assert.Equal(FireplaceType.Unknown, FireplaceModelClassifier.DetectType(result.Model, result.Size));
+    }
+
+    [Theory]
+    [InlineData("VFST70H")]
+    [InlineData("VST70H")]
+    public void VentFreeSeeThroughIsNotFourSided(string model)
+    {
+        Assert.False(FireplaceModelClassifier.IsFourSided(model));
+        Assert.Empty(FireplaceModelClassifier.FindFourSidedModel(model));
+        var request = new DefaultQuoteRequestParser().Parse(model);
+        Assert.Equal("Outdoor Vent Free See Through", request.Model);
+        Assert.Equal(FireplaceType.OutdoorSeeThrough, FireplaceModelClassifier.DetectType(model));
     }
 
     [Fact]

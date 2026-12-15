@@ -6,6 +6,17 @@
         WindowStartupLocation="CenterScreen" WindowStyle="None"
         Background="Transparent" AllowsTransparency="False" UseLayoutRounding="True" SnapsToDevicePixels="True">
 
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleWhenTrue" />
+        <Style x:Key="SizeChoice" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="MinWidth" Value="38" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Margin" Value="0,2,4,2" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+    </Window.Resources>
     <Border x:Name="WindowFrame"
             CornerRadius="0"
             Background="{DynamicResource WindowGlassTintBrush}"
@@ -410,14 +421,39 @@
                                                     <RowDefinition Height="4" />
                                                     <RowDefinition Height="Auto" />
                                                 </Grid.RowDefinitions>
-                                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Current fireplace" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Fireplace" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                                                    <Button Content="Clear current" Command="{Binding ClearCurrentFireplaceCommand}" Style="{StaticResource QuietButton}" Height="32" Margin="0,0,6,0" AutomationProperties.Name="Clear current fireplace" />
-                                                    <Button x:Name="AddFireplaceButton" Content="{Binding AddFireplaceButtonText}" Command="{Binding AddFireplaceCommand}" Style="{StaticResource PrimaryButton}" Height="32" AutomationProperties.Name="Add or save current fireplace" ToolTip="Add the current fireplace to the quote, or save changes to the selected fireplace." />
+                                                    <ToggleButton Content="Indoor styles" Padding="8,4" Margin="0,0,6,0" MinHeight="32" Height="32"
+                                                                  IsChecked="{Binding IsStylePickerOpen, Mode=TwoWay}"
+                                                                  AutomationProperties.Name="Choose an indoor fireplace style"
+                                                                  ToolTip="Choose an indoor style or type a model code below." />
+                                                    <Button Content="Clear current" Padding="7,4" Command="{Binding ClearCurrentFireplaceCommand}" Style="{StaticResource QuietButton}" Height="32" Margin="0,0,6,0" AutomationProperties.Name="Clear current fireplace" />
+                                                    <Button x:Name="AddFireplaceButton" Padding="9,5" Content="{Binding AddFireplaceButtonText}" Command="{Binding AddFireplaceCommand}" Style="{StaticResource PrimaryButton}" Height="32" AutomationProperties.Name="Add or save current fireplace" ToolTip="Add the current fireplace to the quote, or save changes to the selected fireplace." />
                                                 </StackPanel>
                                             </Grid>
                                             <Border Background="{DynamicResource SurfaceSubtleBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="14">
                                                 <StackPanel>
+                                                    <ItemsControl x:Name="IndoorStylePicker" ItemsSource="{Binding IndoorStyles}"
+                                                                  Visibility="{Binding IsStylePickerOpen, Converter={StaticResource VisibleWhenTrue}}"
+                                                                  Margin="-3,-3,-3,10">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate><UniformGrid Columns="4" /></ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Button Margin="3" Padding="3,7" AutomationProperties.Name="{Binding Model}"
+                                                                        Command="{Binding DataContext.ChooseIndoorStyleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                        CommandParameter="{Binding}">
+                                                                    <StackPanel>
+                                                                        <Image Source="{Binding ImagePath}" Height="46" MaxWidth="90" Stretch="Uniform"
+                                                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                        <TextBlock Text="{Binding Model}" TextAlignment="Center" TextWrapping="Wrap"
+                                                                                   Margin="0,5,0,0" FontSize="11" FontWeight="SemiBold" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
                                                     <Grid Margin="0,0,0,12">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto" />
@@ -490,12 +526,116 @@
                                                             <ColumnDefinition Width="0.8*" /><ColumnDefinition Width="12" />
                                                             <ColumnDefinition Width="1.1*" />
                                                         </Grid.ColumnDefinitions>
-                                                        <StackPanel Grid.Column="0"><TextBlock Text="Model" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" ToolTip="Enter a model name or code. Traditional Bonfire uses TRA-BON-42 or TRA-BON-46." AutomationProperties.Name="Fireplace model" /></StackPanel>
+                                                        <StackPanel Grid.Column="0"><TextBlock Text="Model" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Padding="5,7" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" ToolTip="Choose Indoor styles or enter a model name or code such as DVFS70EH. Traditional Bonfire uses TRA-BON-42 or TRA-BON-46." AutomationProperties.Name="Fireplace model" /></StackPanel>
                                                         <StackPanel Grid.Column="2"><TextBlock Text="Size" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding Size, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Fireplace size" /></StackPanel>
                                                         <StackPanel Grid.Column="4"><TextBlock Text="Glass height" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding GlassHeight, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Fireplace glass height" /></StackPanel>
-                                                        <StackPanel Grid.Column="6"><TextBlock Text="Location" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding FireplaceLocation, UpdateSourceTrigger=PropertyChanged}" ToolTip="Name the room or area, for example Living Room or Patio" AutomationProperties.Name="Fireplace location" /></StackPanel>
+                                                        <StackPanel Grid.Column="6"><TextBlock Text="Location" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Padding="5,7" Text="{Binding FireplaceLocation, UpdateSourceTrigger=PropertyChanged}" ToolTip="Name the room or area, for example Living Room or Patio" AutomationProperties.Name="Fireplace location" /></StackPanel>
                                                     </Grid>
 
+                                                    <WrapPanel Margin="0,7,0,0" Visibility="{Binding IsFourSided, Converter={StaticResource VisibleWhenTrue}}">
+                                                        <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                                            <TextBlock Text="Width" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                            <Button Content="50&#x2033;" Command="{Binding ChooseFourSidedWidthCommand}" CommandParameter="50" AutomationProperties.Name="Width 50 inches">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Size}" Value="50">
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <Button Content="60&#x2033;" Command="{Binding ChooseFourSidedWidthCommand}" CommandParameter="60" AutomationProperties.Name="Width 60 inches">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Size}" Value="60">
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <Button Content="70&#x2033;" Command="{Binding ChooseFourSidedWidthCommand}" CommandParameter="70" AutomationProperties.Name="Width 70 inches">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Size}" Value="70">
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <Button Content="80&#x2033;" Command="{Binding ChooseFourSidedWidthCommand}" CommandParameter="80" AutomationProperties.Name="Width 80 inches">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Size}" Value="80">
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <Button Content="100&#x2033;" Command="{Binding ChooseFourSidedWidthCommand}" CommandParameter="100" AutomationProperties.Name="Width 100 inches">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Size}" Value="100">
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                        </StackPanel>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                                            <TextBlock Text="Glass" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                            <Button Content="16&#x2033;" Command="{Binding ChooseFourSidedHeightCommand}" CommandParameter="16" AutomationProperties.Name="Glass 16 inches">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding GlassHeight}" Value="16">
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <Button Content="24&#x2033;" Command="{Binding ChooseFourSidedHeightCommand}" CommandParameter="24" AutomationProperties.Name="Glass 24 inches">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding GlassHeight}" Value="24">
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <Button Content="30&#x2033;" Command="{Binding ChooseFourSidedHeightCommand}" CommandParameter="30" AutomationProperties.Name="Glass 30 inches">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SizeChoice}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding GlassHeight}" Value="30">
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </WrapPanel>
                                                     <Grid Margin="0,12,0,0">
                                                         <Grid.ColumnDefinitions><ColumnDefinition Width="140" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                                         <StackPanel>

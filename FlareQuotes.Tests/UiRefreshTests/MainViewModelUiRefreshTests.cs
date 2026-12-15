@@ -284,33 +284,99 @@ public sealed class MainViewModelUiRefreshTests
     [InlineData("FS-70-H")]
     [InlineData("4S70H")]
     [InlineData("DV4S70H")]
-    public async Task FourSidedRequestStopsBeforePreviewAndDraft(string modelInput)
+    public async Task FourSidedRequestAllowsPreviewAndPreservesIdentityOnEdit(string modelInput)
     {
-        var viewModel = CreateViewModel(new DefaultQuoteRequestParser());
-        viewModel.RawRequest = $"{modelInput}\nSize: 70\nGlass Height: 24";
-        await viewModel.AutoFillCommand.ExecuteAsync(null);
-
-        Assert.Contains("manual pricing", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
-        Assert.False(viewModel.NextToPreviewCommand.CanExecute(null));
-        viewModel.AddFireplaceCommand.Execute(null);
-        Assert.Empty(viewModel.Fireplaces);
-        await viewModel.NextToPreviewCommand.ExecuteAsync(null);
-        Assert.Contains("Indoor MSRP", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
-        Assert.True(string.IsNullOrWhiteSpace(viewModel.GeneratedPdfPath));
-        Assert.False(viewModel.CanCreateGmailDraft);
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.RawRequest = $"{modelInput}\nSize: 70\nGlass Height: 24";
+        await vm.AutoFillCommand.ExecuteAsync(null);
+        Assert.True(vm.CanGeneratePreview, vm.StatusMessage);
+        vm.AddFireplaceCommand.Execute(null);
+        var unit = Assert.Single(vm.Fireplaces);
+        Assert.Equal("FS70H", unit.Model);
+        vm.EditFireplaceCommand.Execute(unit);
+        Assert.True(vm.IsFourSided);
+        Assert.Equal("70", vm.Size);
+        Assert.Equal("24", vm.GlassHeight);
+        vm.ChooseFourSidedHeightCommand.Execute("16");
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.Equal("FS70R", Assert.Single(vm.Fireplaces).Model);
     }
 
     [Fact]
-    public void TypingFourSidedSkuBlocksPreviewUntilTheModelIsCorrected()
+    public async Task FourSidedStylePickerCreatesAPricedCardWithMatchingResources()
     {
-        var viewModel = CreateViewModel(new DefaultQuoteRequestParser());
-        viewModel.Size = "70";
-        viewModel.GlassHeight = "24";
-        viewModel.Model = "DVFS70H";
-        Assert.False(viewModel.CanGeneratePreview);
-        Assert.Contains("manual pricing", viewModel.ReadinessText, StringComparison.OrdinalIgnoreCase);
-        viewModel.Model = "Front Facing";
-        Assert.True(viewModel.CanGeneratePreview);
+        var settings = new MemorySettingsService();
+        await settings.SaveAsync(new AppSettings { PricingFile = string.Empty }, TestContext.Current.CancellationToken);
+        var vm = CreateViewModel(new DefaultQuoteRequestParser(), new FeatureSelectionService(),
+            new FlareQuotes.Infrastructure.Excel.ClosedXmlPriceBookService(), new MediaSelectionService(),
+            settingsService: settings);
+        vm.IsStylePickerOpen = true;
+        var style = Assert.Single(vm.IndoorStyles, s => s.Key == "FS");
+        vm.ChooseIndoorStyleCommand.Execute(style);
+        Assert.False(vm.IsStylePickerOpen);
+        Assert.False(vm.CanGeneratePreview);
+        vm.ChooseFourSidedWidthCommand.Execute("70");
+        vm.ChooseFourSidedHeightCommand.Execute("30");
+        vm.FireplaceLocation = "Atrium";
+        foreach (var key in new[] { "double_glass", "summit_burner" })
+            vm.ToggleFeatureCommand.Execute(vm.AllFeatureOptions.Single(option => option.Key == key));
+        Assert.Equal(2, vm.SelectedFeatures.Count);
+        Assert.True(vm.CanGeneratePreview, vm.ReadyToGenerateDetail);
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.Equal("FS70EH", Assert.Single(vm.Fireplaces).Model);
+        await vm.NextToPreviewCommand.ExecuteAsync(null);
+        Assert.True(vm.WorkflowStage == QuoteWorkflowStage.PdfPreview, vm.StatusMessage);
+        var row = Assert.Single(vm.QuotePreviewRows);
+        Assert.Equal(52978m.ToString("C0"), row.TotalPrice);
+        await vm.NextToSpecLinksCommand.ExecuteAsync(null);
+        var card = Assert.Single(vm.UrlVerificationFireplaces);
+        Assert.Equal("Four-Sided", card.StyleLabel);
+        Assert.Equal("FS70EH", card.ModelCode);
+        Assert.Equal("Atrium", card.FireplaceLocation);
+        Assert.Equal(style.ImagePath, card.ImagePath);
+        Assert.Contains("70", card.UrlHeading);
+        Assert.Contains("30", card.UrlHeading);
+        Assert.True(card.IsValid);
+        Assert.Equal(5, card.Rows.Count);
+        Assert.All(vm.SelectedUrlVerificationRows, row => Assert.True(row.IsValid));
+        Assert.EndsWith("/FS/CAD/FS70EH.DWG", Assert.Single(vm.SpecLinks, link => link.Label == "CAD").Url);
+        Assert.EndsWith("/FS/SKP/FS-70-EH.skp", Assert.Single(vm.SpecLinks, link => link.Label == "SketchUp").Url);
+        Assert.DoesNotContain(vm.SpecLinks, link => link.Label is "Revit" or "3-Part Spec" or "Product Sheet");
+    }
+
+    [Fact]
+    public void FourSidedHeatChoicesAreExclusiveAndDoNotRemoveUnrelatedOptions()
+    {
+        var vm = CreateViewModel(featureService: new FeatureSelectionService());
+        vm.Model = "DVFS70E";
+        Assert.Equal("30", vm.GlassHeight);
+        vm.Model += "H";
+        Assert.True(vm.IsFourSided);
+        Assert.Equal("70", vm.Size);
+        Assert.Equal("30", vm.GlassHeight);
+        foreach (var key in new[] { "double_glass", "active_heat_flex", "passive_heat_flex", "heat_release_louver" })
+            vm.ToggleFeatureCommand.Execute(vm.AllFeatureOptions.Single(option => option.Key == key));
+        Assert.Equal(2, vm.SelectedFeatures.Count);
+        Assert.Contains(vm.SelectedFeatures, f => f.DisplayName == "Passive Double Glass");
+        Assert.Contains(vm.SelectedFeatures, f => f.Key == "heat_release_louver");
+        vm.Model = "Front Facing";
+        Assert.DoesNotContain(vm.SelectedFeatures, f => f.DisplayName == "Passive Double Glass");
+    }
+
+    [Theory]
+    [InlineData("Model: DVFS70EH\nSize: 60")]
+    [InlineData("Model: FS70R\nGlass Height: 24")]
+    [InlineData("Model: FS\nSize: 45\nGlass Height: 24")]
+    [InlineData("Style: Four-Sided\nSize: 80")]
+    public async Task InvalidFourSidedRequestRequiresCorrectionBeforePreview(string raw)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.RawRequest = raw;
+        await vm.AutoFillCommand.ExecuteAsync(null);
+        Assert.False(vm.CanGeneratePreview);
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.Empty(vm.Fireplaces);
+        Assert.Contains("Four-Sided", vm.StatusMessage);
     }
 
     [Theory]

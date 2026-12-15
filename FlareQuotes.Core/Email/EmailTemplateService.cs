@@ -42,10 +42,18 @@ public sealed class EmailTemplateService
                                       ? trustedConsultation
                                       : "https://flarefireplaces.com/";
         var consultation = WebUtility.HtmlEncode(consultationUrl);
-        var specLinks = BuildSpecLinks(resourceLinks);
+        var fourSidedOnly = priced.Fireplaces.Count > 0
+            ? priced.Fireplaces.All(FireplaceModelClassifier.IsFourSidedQuote)
+            : request.Fireplaces.Count > 0
+                ? request.Fireplaces.All(fp => FireplaceModelClassifier.IsFourSided(fp.Model) ||
+                                               FireplaceModelClassifier.IsFourSided(fp.ModelNumber))
+                : FireplaceModelClassifier.IsFourSided(request.Model);
+        var specLinks = BuildSpecLinks(resourceLinks, omitEmptySection: fourSidedOnly);
 
         var fireplaceCount = priced.TotalFireplaceQuantity;
-        var firstSentence = isIndoorQuote
+        var firstSentence = specLinks.Length == 0
+                                ? "I've attached your Four-Sided fireplace quote with pricing for the selected options."
+                                : isIndoorQuote
                                 ? "Below are links to the product information, including a quote for the " +
                                       "fireplace and its optional features."
                                 : fireplaceCount > 1
@@ -74,7 +82,10 @@ public sealed class EmailTemplateService
                 .Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "<br>");
             sections.Add("<strong>Discount Terms:</strong><br>" + terms);
         }
-        sections.AddRange([secondParagraph, specLinks, helpLine,
+        sections.Add(secondParagraph);
+        if (specLinks.Length > 0)
+            sections.Add(specLinks);
+        sections.AddRange([helpLine,
                            "Looking forward to helping you create a warm and inviting space with Flare Fireplaces! 🔥"]);
         var body = string.Join(SectionSpacing, sections);
 
@@ -94,10 +105,10 @@ public sealed class EmailTemplateService
                                                    FireplaceType.Traditional or FireplaceType.Large);
     }
 
-    private static string BuildSpecLinks(IReadOnlyList<ResourceLinkSet> sets)
+    private static string BuildSpecLinks(IReadOnlyList<ResourceLinkSet> sets, bool omitEmptySection)
     {
         if (sets.Count == 0)
-            return "<strong>Spec Files:</strong> Resource links will be verified separately.";
+            return omitEmptySection ? string.Empty : "<strong>Spec Files:</strong> Resource links will be verified separately.";
 
         var lines = new List<string>();
         foreach (var set in sets)
@@ -126,7 +137,7 @@ public sealed class EmailTemplateService
                 lines.Add(label + " " + string.Join(" | ", links));
         }
 
-        return lines.Count == 0
+        return lines.Count == 0 && !omitEmptySection
                    ? "<strong>Spec Files:</strong> No verified resource links are available."
                    : string.Join(SectionSpacing, lines);
     }

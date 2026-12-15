@@ -19,6 +19,7 @@ namespace FlareQuotes.App.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject
 {
+    private readonly FourSidedFramingGuides? _framingGuides;
     private readonly IQuoteRequestParser _parser;
     private readonly IFeatureSelectionService _featureSelectionService;
     private readonly IMediaSelectionService _mediaSelectionService;
@@ -90,8 +91,10 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel(IQuoteRequestParser parser, IFeatureSelectionService featureSelectionService,
                          IMediaSelectionService mediaSelectionService, IPriceBookService priceBookService,
                          IQuotePdfService quotePdfService, ISettingsService settingsService,
-                         DraftWorkflowService draftWorkflowService, IAppLogger logger)
+                         DraftWorkflowService draftWorkflowService, IAppLogger logger,
+                         FourSidedFramingGuides? framingGuides = null)
     {
+        _framingGuides = framingGuides;
         _parser = parser;
         _featureSelectionService = featureSelectionService;
         _mediaSelectionService = mediaSelectionService;
@@ -138,6 +141,30 @@ public sealed partial class MainViewModel : ObservableObject
             new RelayCommand<UrlVerificationFireplaceCard>(SelectUrlVerificationFireplace,
                 card => card is not null && CanChangeSpecReview);
         AddManualUrlCommand = new RelayCommand(AddManualUrl, () => CanChangeSpecReview);
+        ChooseFourSidedWidthCommand = new RelayCommand<string>(width => EditQuoteWhenIdle(() =>
+        {
+            if (IsFourSided && FireplaceModelClassifier.IsFourSidedSize(width))
+            {
+                Model = "Four-Sided";
+                Size = width!;
+            }
+        }));
+        ChooseFourSidedHeightCommand = new RelayCommand<string>(height => EditQuoteWhenIdle(() =>
+        {
+            if (IsFourSided && FireplaceModelClassifier.IsFourSidedHeight(height))
+            {
+                Model = "Four-Sided";
+                GlassHeight = height!;
+            }
+        }));
+        ChooseIndoorStyleCommand = new RelayCommand<IndoorStyleChoice>(
+            choice => EditQuoteWhenIdle(() =>
+            {
+                if (choice is null)
+                    return;
+                Model = choice.Model;
+                IsStylePickerOpen = false;
+            }), choice => choice is not null && CanEditQuote);
         RemoveSpecLinkCommand = new RelayCommand<UrlVerificationRowVm>(
             RemoveSpecLink,
             row => row?.SourceLink is { } link && SpecLinks.Contains(link) && CanChangeSpecReview);
@@ -296,6 +323,27 @@ public sealed partial class MainViewModel : ObservableObject
         set => SetProperty(ref _installDate, value);
     }
 
+    public sealed record IndoorStyleChoice(string Model, string Key)
+    {
+        public string ImagePath => $"pack://application:,,,/Assets/UrlStyleCards/{Key}.png";
+    }
+
+    public IReadOnlyList<IndoorStyleChoice> IndoorStyles { get; } =
+    [
+        new("Front Facing", "FF"), new("See Through", "ST"), new("Left Corner", "LC"), new("Right Corner", "RC"),
+        new("Double Corner", "DC"), new("Room Definer", "RD"), new("Four-Sided", "FS"), new("Traditional Summit", "TR")
+    ];
+    public RelayCommand<string> ChooseFourSidedWidthCommand { get; }
+    public RelayCommand<string> ChooseFourSidedHeightCommand { get; }
+    public RelayCommand<IndoorStyleChoice> ChooseIndoorStyleCommand { get; }
+    private bool _isStylePickerOpen;
+    public bool IsStylePickerOpen
+    {
+        get => _isStylePickerOpen;
+        set => SetProperty(ref _isStylePickerOpen, value);
+    }
+    public bool IsFourSided => FireplaceModelClassifier.IsFourSided(Model);
+
     public string Model
     {
         get => _model;
@@ -309,7 +357,16 @@ public sealed partial class MainViewModel : ObservableObject
             var catalogModel = FireplaceModelClassifier.NormalizeCatalogModel(finalModel);
             if (catalogModel is "FFPASS" or "STPASS")
                 finalModel = catalogModel;
-            if (LooksLikeCompleteFireplaceCode(catalogModel))
+            if (FireplaceModelClassifier.TryDecodeFourSided(catalogModel, out var fsSize, out var fsHeight))
+            {
+                decodedSize = fsSize;
+                decodedGlassHeight = fsHeight;
+                // Keep partial codes editable so typing FS70 can continue to FS70EH.
+                if (fsHeight.Length > 0 && !char.IsDigit(finalModel[^1]) &&
+                    !finalModel.EndsWith("E", StringComparison.OrdinalIgnoreCase))
+                    finalModel = "Four-Sided";
+            }
+            else if (LooksLikeCompleteFireplaceCode(catalogModel))
             {
                 var decoded = _parser.Parse($"Model: {catalogModel}");
                 if (catalogModel == finalModel)
@@ -715,18 +772,20 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
     public string FeatureDropdownButtonText =>
-        SelectedFeatures.Count == 0 ? "Select Additional Features" : $"{SelectedFeatures.Count} feature(s) selected";
+        IsFourSided ? SelectedFeatures.Count == 0 ? "Select" : $"{SelectedFeatures.Count} selected"
+                    : SelectedFeatures.Count == 0 ? "Select Additional Features" : $"{SelectedFeatures.Count} feature(s) selected";
     public string ClassicMediaDropdownButtonText =>
-        ClassicMediaChoice is null ? "Select Included Classic Media" : ClassicMediaChoice.DisplayName;
+        ClassicMediaChoice is null ? IsFourSided ? "Select" : "Select Included Classic Media" : ClassicMediaChoice.DisplayName;
     public string AdditionalClassicMediaDropdownButtonText =>
         SelectedAdditionalClassicMedia.Count == 0
-            ? "Select Additional Classic Media"
+            ? IsFourSided ? "Select" : "Select Additional Classic Media"
             : $"{SelectedAdditionalClassicMedia.Count} additional classic selected";
     public string PremiumMediaDropdownButtonText => SelectedPremiumMedia.Count == 0
-                                                        ? "Select Premium Media"
+                                                        ? IsFourSided ? "Select" : "Select Premium Media"
                                                         : $"{SelectedPremiumMedia.Count} premium media selected";
     public string CurrentFireplaceLeadTimePreview => $"Lead time for this fireplace: {LeadTime}";
-    public string CurrentFireplaceHeading => DetectType(Model, Size) == FireplaceType.Traditional
+    public string CurrentFireplaceHeading => IsFourSided ? "Four-Sided  \u00b7  RGB LEDs included"
+                                                : DetectType(Model, Size) == FireplaceType.Traditional
                                                 ? TraditionalFireplaceModel.IsBonfire(Model)
                                                       ? "Traditional Bonfire"
                                                       : "Traditional Summit"
@@ -967,23 +1026,34 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        Model = !string.IsNullOrWhiteSpace(parsed.Model) && FireplaceModelClassifier.PricingIssue(parsed.Model).Length > 0
-            ? parsed.Model : FirstNonBlank(ExtractIndoorOutdoorSeeThroughModelCode(RawRequest), parsed.Model);
-        Size = parsed.Size;
-        GlassHeight =
-            FirstNonBlank(NormalizeGlassHeightAlias(parsed.GlassHeight), ExtractGlassHeightFromModelCode(parsed.Model),
-                          ExtractGlassHeightFromModelCode(RawRequest));
+        if (FireplaceModelClassifier.TryDecodeFourSided(parsed.Model, out var skuWidth, out var skuHeight))
+        {
+            // Never let the editor discard contradictory specifications by decoding a SKU a second time.
+            Model = "Four-Sided";
+            Size = skuWidth.Length > 0 && skuWidth != parsed.Size ? string.Empty : parsed.Size;
+            GlassHeight = skuHeight.Length > 0 && skuHeight != parsed.GlassHeight ? string.Empty : parsed.GlassHeight;
+        }
+        else
+        {
+            Model = !string.IsNullOrWhiteSpace(parsed.Model) && FireplaceModelClassifier.PricingIssue(parsed.Model).Length > 0
+                ? parsed.Model : FirstNonBlank(ExtractIndoorOutdoorSeeThroughModelCode(RawRequest), parsed.Model);
+            Size = parsed.Size;
+            GlassHeight = FirstNonBlank(NormalizeGlassHeightAlias(parsed.GlassHeight),
+                ExtractGlassHeightFromModelCode(parsed.Model), ExtractGlassHeightFromModelCode(RawRequest));
+        }
         ApplyPassageDefaultsForModel(Model);
         FireplaceLocation = parsed.FireplaceLocation;
         LeadTime = "3-5 Business Days";
         var type = DetectType(parsed.Model, parsed.Size);
         RefreshSelectionOptions(preserveSelected: false, forceType: type);
         ClearFeatureSelections();
-        foreach (var feature in _featureSelectionService.DetectFromText(RawRequest, type))
+        var selectionModel = IsFourSided && ConfigurationIssue(Model, Size, GlassHeight).Length == 0
+            ? CanonicalModelForQuote(Model, type, Size, GlassHeight) : Model;
+        foreach (var feature in _featureSelectionService.DetectFromText(RawRequest, type, selectionModel))
             SetFeatureSelected(feature.Key, true);
         ClearPremiumMediaSelections();
         ClassicMediaChoice = null;
-        foreach (var media in _mediaSelectionService.DetectFromText(RawRequest, type))
+        foreach (var media in _mediaSelectionService.DetectFromText(RawRequest, type, selectionModel))
         {
             if (media.IsPremium)
                 SetPremiumMediaSelected(media.Key, true);
@@ -1168,6 +1238,7 @@ public sealed partial class MainViewModel : ObservableObject
             var settings = await _settingsService.LoadAsync();
             var pricingPath = PricingCatalog.Resolve(settings.PricingFile);
             var links = await _priceBookService.ResolveResourceLinksAsync(request, pricingPath);
+            var unavailable = _framingGuides is null ? 0 : await _framingGuides.RemoveUnavailableAsync(links);
             // Clear, recall, or a changed fireplace can invalidate the request while lookup awaits.
             // An old response must never repopulate the new quote or its autosaved recovery state.
             if (reviewGeneration != _specLinkReviewGeneration)
@@ -1203,7 +1274,9 @@ public sealed partial class MainViewModel : ObservableObject
             _specLinksReviewed = true;
             RefreshUrlVerificationCards();
             WorkflowStage = QuoteWorkflowStage.SpecLinks;
-            StatusMessage = $"Spec link review ready with {SpecLinks.Count} URL(s).";
+            StatusMessage = unavailable > 0
+                ? "Unavailable Four-Sided framing guides were left out. The other links are ready to review."
+                : $"Spec link review ready with {SpecLinks.Count} URL(s).";
         }
         catch (Exception ex)
         {
@@ -1893,6 +1966,9 @@ public sealed partial class MainViewModel : ObservableObject
         var compact = Regex.Replace(value.ToUpperInvariant(), @"[^A-Z0-9]+", string.Empty);
         var normalized = NormalizeForUrlVerification(value);
 
+        if (FireplaceModelClassifier.TryDecodeFourSided(value, out var width, out var height) && width.Length > 0)
+            return "FS" + width + (height == "16" ? "R" : GlassSuffixForCanonicalModel(height));
+
         // Passage must win before normal FF/ST 30EH parsing.
         if (IsUrlVerificationPassageText(value))
         {
@@ -2028,6 +2104,9 @@ public sealed partial class MainViewModel : ObservableObject
             System.Text.RegularExpressions.Regex.Replace(combined ?? string.Empty, @"[^A-Za-z0-9]+", string.Empty)
                 .ToUpperInvariant();
 
+        if (FireplaceModelClassifier.IsFourSided(modelCode))
+            return "FS";
+
         // Passage URL card style override
         if (IsPassageModel(modelCode) || IsUrlVerificationPassageText(combined) ||
             rows.Any(IsUrlVerificationPassageRow))
@@ -2083,6 +2162,9 @@ public sealed partial class MainViewModel : ObservableObject
         var styleLabel = ResolveUrlVerificationStyleLabel(styleKey, modelCode, rows);
         var size = ResolveUrlVerificationSize(modelCode, rows);
         var glassHeight = ResolveUrlVerificationGlassHeight(modelCode, styleKey, rows);
+
+        if (styleKey == "FS")
+            return $"Four-Sided {size}\u2033 \u00d7 {glassHeight}\u2033";
 
         if (!string.IsNullOrWhiteSpace(size) && !string.IsNullOrWhiteSpace(glassHeight))
             return $"{styleLabel} {size}x{glassHeight} URLs";
@@ -2212,6 +2294,7 @@ public sealed partial class MainViewModel : ObservableObject
             "RC" => "Right Corner",
             "ST" => "See Through",
             "RD" => "Room Definer",
+            "FS" => "Four-Sided",
             "DC" => "Double Corner",
             "TRA" => "Traditional",
             _ => "Front Facing"
@@ -2404,7 +2487,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         AllFeatureOptions.Clear();
         var featureOptions =
-            _featureSelectionService.GetAvailableOptions(type)
+            _featureSelectionService.GetAvailableOptions(type, Model)
                 .Where(option => !ShouldHideFeatureForCurrentFireplace(option.Key, option.DisplayName))
                 // hide Outdoor Kit manual feature
                 .Where(option => !string.Equals(option.Key, "outdoor_kit", StringComparison.OrdinalIgnoreCase) &&
@@ -2463,7 +2546,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private IEnumerable<MediaOption> ResolvePremiumMediaOptions(FireplaceType type)
     {
-        var options = _mediaSelectionService.GetPremiumMedia(type)
+        var options = _mediaSelectionService.GetPremiumMedia(type, Model)
                           .Where(x => !x.Key.Equals("small_driftwood", StringComparison.OrdinalIgnoreCase) &&
                                       !x.Key.Equals("large_driftwood", StringComparison.OrdinalIgnoreCase))
                           .ToList();
@@ -2878,10 +2961,20 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (e.PropertyName == nameof(SelectableFeatureOption.IsSelected))
         {
+            if (IsFourSided && sender is SelectableFeatureOption { IsSelected: true } selected &&
+                IsHeatReleaseChoice(selected.Key))
+            {
+                foreach (var alternative in AllFeatureOptions.Where(option => option != selected &&
+                    option.IsSelected && IsHeatReleaseChoice(option.Key)))
+                    alternative.IsSelected = false;
+            }
             SyncSelectedFeaturesFromOptions();
             UpdateStatusForManualSelection();
         }
     }
+    private static bool IsHeatReleaseChoice(string key) =>
+        key is "active_heat_flex" or "passive_heat_flex" or "heat_release_louver";
+
     private void SelectablePremiumMedia_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SelectableMediaOption.IsSelected))
@@ -2898,7 +2991,10 @@ public sealed partial class MainViewModel : ObservableObject
 
         for (var i = SelectedFeatures.Count - 1; i >= 0; i--)
         {
-            if (!selectedKeys.Contains(SelectedFeatures[i].Key))
+            if (!selectedKeys.Contains(SelectedFeatures[i].Key) ||
+                (SelectedFeatures[i].Key == "double_glass" &&
+                 selectedOptions.Any(option => option.Key == "double_glass" &&
+                                               option.DisplayName != SelectedFeatures[i].DisplayName)))
                 SelectedFeatures.RemoveAt(i);
         }
 
@@ -3076,7 +3172,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
     private void AddFireplaceToQuote()
     {
-        var modelIssue = FireplaceModelClassifier.PricingIssue(Model);
+        var modelIssue = ConfigurationIssue(Model, Size, GlassHeight);
         if (modelIssue.Length > 0)
         {
             StatusMessage = modelIssue;
@@ -3280,13 +3376,22 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasDiscontinuedCommercialSelection =>
         IsDiscontinuedCommercialModel(Model) ||
         Fireplaces.Any(fireplace => IsDiscontinuedCommercialModel(fireplace.Model));
+    private static string ConfigurationIssue(string model, string size, string height)
+    {
+        if (!FireplaceModelClassifier.TryDecodeFourSided(model, out var skuSize, out var skuHeight))
+            return FireplaceModelClassifier.PricingIssue(model);
+        return FireplaceModelClassifier.IsFourSidedSize(size) && FireplaceModelClassifier.IsFourSidedHeight(height) &&
+               (skuSize.Length == 0 || skuSize == size) && (skuHeight.Length == 0 || skuHeight == height)
+            ? string.Empty : FireplaceModelClassifier.FourSidedPricingMessage;
+    }
+
     private string ModelPricingIssue
     {
         get
         {
-            if (!string.IsNullOrWhiteSpace(Model) && FireplaceModelClassifier.PricingIssue(Model) is { Length: > 0 } issue)
+            if (!string.IsNullOrWhiteSpace(Model) && ConfigurationIssue(Model, Size, GlassHeight) is { Length: > 0 } issue)
                 return issue;
-            return Fireplaces.Select(fireplace => FireplaceModelClassifier.PricingIssue(fireplace.Model))
+            return Fireplaces.Select(fireplace => ConfigurationIssue(fireplace.Model, fireplace.Size, fireplace.GlassHeight))
                 .FirstOrDefault(message => message.Length > 0) ?? string.Empty;
         }
     }
@@ -3294,7 +3399,7 @@ public sealed partial class MainViewModel : ObservableObject
                                       ModelPricingIssue.Length == 0 &&
                                       (Fireplaces.Count > 0 || !string.IsNullOrWhiteSpace(Model));
     public string ReadinessText => HasPreviewProblem ? "Quote needs attention"
-                                       : ModelPricingIssue == FireplaceModelClassifier.FourSidedPricingMessage ? "Four-Sided fireplaces require manual pricing"
+                                       : ModelPricingIssue == FireplaceModelClassifier.FourSidedPricingMessage ? "Check Four-Sided dimensions"
                                        : ModelPricingIssue == FireplaceModelClassifier.UnknownModelMessage ? "Enter a recognized fireplace model"
                                        : HasInvalidDiscount ? "Correct the fireplace discount to continue"
                                        : HasDiscontinuedCommercialSelection
@@ -3309,6 +3414,7 @@ public sealed partial class MainViewModel : ObservableObject
         : HasDiscontinuedCommercialSelection ? "Remove the discontinued Commercial fireplace"
         : IsEditingFireplace ? "Save the fireplace currently being edited"
         : HasPendingNewFireplace ? "Add the current fireplace to the quote"
+        : IsFourSided && CanGeneratePreview ? CurrentFireplaceLabel
         : TotalSavedFireplaceQuantity == 1 ? "1 fireplace on quote"
         : TotalSavedFireplaceQuantity > 1 ? $"{TotalSavedFireplaceQuantity} fireplaces on quote"
                                : "Add at least one fireplace";
@@ -3364,6 +3470,10 @@ public sealed partial class MainViewModel : ObservableObject
         InvalidatePricedSnapshot();
         OnPropertyChanged(nameof(CurrentFireplaceLabel));
         OnPropertyChanged(nameof(CurrentFireplaceHeading));
+        OnPropertyChanged(nameof(IsFourSided));
+        OnPropertyChanged(nameof(ClassicMediaDropdownButtonText));
+        OnPropertyChanged(nameof(AdditionalClassicMediaDropdownButtonText));
+        OnPropertyChanged(nameof(PremiumMediaDropdownButtonText));
         OnPropertyChanged(nameof(CurrentFireplaceLeadTimePreview));
         OnPropertyChanged(nameof(HasFireplacesOnQuote));
         OnPropertyChanged(nameof(HasPendingNewFireplace));
@@ -3550,7 +3660,7 @@ public sealed partial class MainViewModel : ObservableObject
             return number;
 
         // Check EH before H so 30\" glass is never accidentally parsed as 24\".
-        if (System.Text.RegularExpressions.Regex.IsMatch(text, @"(?i)^\s*EH\s*$"))
+        if (System.Text.RegularExpressions.Regex.IsMatch(text, @"(?i)^\s*EH?\s*$"))
             return "30";
         if (System.Text.RegularExpressions.Regex.IsMatch(text, @"(?i)^\s*H\s*$"))
             return "24";
@@ -3776,6 +3886,9 @@ public sealed partial class MainViewModel : ObservableObject
             return $"TRA-BON-{sizeDigits}";
 
         var suffix = GlassSuffixForCanonicalModel(glassHeight);
+
+        if (FireplaceModelClassifier.IsFourSided(raw))
+            return "FS" + sizeDigits + (glassHeight == "16" ? "R" : suffix);
 
         // Outdoor vent-free full codes must remain outdoor vent-free.
         var existingVentFree = Regex.Match(

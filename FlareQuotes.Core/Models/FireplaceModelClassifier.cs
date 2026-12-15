@@ -5,9 +5,9 @@ namespace FlareQuotes.Core.Models;
 public static class FireplaceModelClassifier
 {
     public const string FourSidedPricingMessage =
-        "Four-Sided fireplaces require manual pricing. Verify the model and options in the Indoor MSRP book.";
+        "Four-Sided is indoor only. Choose a 50, 60, 70, 80 or 100 inch model with 16, 24 or 30 inch glass.";
     public const string CommercialSkuPattern =
-        @"\b(?:DV[\p{Pd} ]*)?(?:FF|ST)[\p{Pd} ]*\d{2,3}[\p{Pd} ]*(?:EH|E|H|R)[\p{Pd} ]*C\b";
+        @"\b(?:DV[\p{Pd} ]*)?(?:FF|ST|FS|4S)[\p{Pd} ]*\d{2,3}[\p{Pd} ]*(?:EH|E|H|R)[\p{Pd} ]*C\b";
     public const string DiscontinuedCommercialMessage =
         "Commercial fireplace models are discontinued in the quote tool and require manual review.";
     public const string UnknownModelMessage =
@@ -24,7 +24,7 @@ public static class FireplaceModelClassifier
             return "STPASS";
         if (!code.StartsWith("FLARE", StringComparison.Ordinal))
             return raw;
-        var match = Regex.Match(code, @"^FLARE(?<style>VFF|VST|VLC|VRC|VDC|FF|ST|LC|RC|DC|RD|TRA)(?<size>\d{2,3})(?<height>EH|E|H|R)?$");
+        var match = Regex.Match(code, @"^FLARE(?<style>VFF|VST|VLC|VRC|VDC|FF|ST|LC|RC|DC|RD|FS|TRA)(?<size>\d{2,3})(?<height>EH|E|H|R)?$");
         if (!match.Success)
             return raw;
         var style = match.Groups["style"].Value;
@@ -41,10 +41,12 @@ public static class FireplaceModelClassifier
 
     public static string PricingIssue(string? model)
     {
-        if (FindFourSidedModel(model).Length > 0)
-            return FourSidedPricingMessage;
         if (IsDiscontinuedCommercialModel(model))
             return DiscontinuedCommercialMessage;
+        if (IsFourSided(model))
+            return string.Empty;
+        if (FindFourSidedModel(model).Length > 0)
+            return FourSidedPricingMessage;
 
         var code = Compact(NormalizeCatalogModel(model));
         if (IsPassage(code) || code is "DVPAFF" or "DVPAST" ||
@@ -72,14 +74,75 @@ public static class FireplaceModelClassifier
         Regex.IsMatch(model ?? string.Empty, @"\bcommercial\b|" + CommercialSkuPattern,
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    public static string FindFourSidedModel(string? value) =>
-        Regex.Match(value ?? string.Empty,
-            @"(?<![\w@.])(?:(?:four|4)[\p{Pd} ]*sided|(?:DV[\p{Pd} ]*)?(?:FS|4S)(?:[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|E|H|R))?)?)(?![\w@]|\.\w)",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Value;
+    public static bool IsFourSidedSize(string? size) => size is "50" or "60" or "70" or "80" or "100";
+
+    public static bool IsFourSidedHeight(string? height) => height is "16" or "24" or "30";
+
+    public static bool IsFourSided(string? model) => TryDecodeFourSided(model, out _, out _);
+
+    public static bool IsFourSidedQuote(PricedFireplaceQuote fireplace) =>
+        IsFourSided(fireplace.Model) || IsFourSided(fireplace.ModelNumber) || IsFourSided(fireplace.BaseLine.Sku);
+
+    // A style by itself is valid while the user is choosing dimensions. If dimensions
+    // are embedded in a part name or SKU, they must identify an actual indoor model.
+    public static bool TryDecodeFourSided(string? model, out string size, out string glassHeight)
+    {
+        size = glassHeight = string.Empty;
+        if (string.IsNullOrWhiteSpace(model) || model.Contains('.') || model.Contains('@'))
+            return false;
+
+        var code = Compact(model.Replace('\u00D7', 'X'));
+        var match = Regex.Match(code,
+            @"^(?:FLARE)?(?:INDOOR)?(?:DIRECTVENT)?(?:(?:DV)?(?:FS|4S)|(?:FOUR|4)SIDED?(?:FS)?)(?:FIREPLACE)?(?:(?<size>\d{2,3})(?<height>EH|E|H|R|X\d{2})?)?$");
+        if (!match.Success)
+            return false;
+        if (!match.Groups["size"].Success)
+            return true;
+        var width = match.Groups["size"].Value;
+        var suffix = match.Groups["height"].Value;
+        var height = suffix switch
+        {
+            "E" or "EH" or "X30" => "30",
+            "H" or "X24" => "24",
+            "R" or "X16" => "16",
+            "" when code.StartsWith("FLAREFS", StringComparison.Ordinal) => "16",
+            _ => string.Empty
+        };
+        if (!IsFourSidedSize(width) || (suffix.Length > 0 && !IsFourSidedHeight(height)))
+            return false;
+        size = width;
+        glassHeight = height;
+        return true;
+    }
+
+    // Prefer a complete code over company initials or an address. Keep invalid
+    // variants intact so that outdoor or commercial requests cannot be repriced.
+    public static string FindFourSidedModel(string? value)
+    {
+        const string prefix = @"(?<![\w@.])(?<!\bDG[\p{Pd} ]+)(?:(?:commercial|outdoor|vent[\p{Pd} ]*free|large)[\p{Pd} ]+)?";
+        const string code = @"(?:(?:FLARE|L?DV|VF|V)[\p{Pd} ]*)?(?:FS|4S)";
+        const string style = @"(?:four|4)[\p{Pd} ]*sided?";
+        const string dimensions = @"[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|E|H|R|[X\u00D7] *\d{2}))?";
+        const string end = @"(?:[\p{Pd} ]*(?:OD|IO|C))?(?![\w@]|\.\w)";
+        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        var text = value ?? string.Empty;
+        var sku = Regex.Match(text, prefix + code + dimensions + end, options);
+        if (sku.Success)
+            return sku.Value;
+        var name = Regex.Match(text, prefix + style + "(?:" + dimensions + ")?" + end, options);
+        if (name.Success)
+            return name.Value;
+
+        // An isolated FS is a style choice. Initials in a company name are not.
+        return Regex.Match(text, prefix + code + end + @"(?=[ \t]*[.!]?\r?$)", options | RegexOptions.Multiline).Value;
+    }
 
     public static FireplaceType DetectType(string? model, string? size = null)
     {
         model = NormalizeCatalogModel(model);
+        if (TryDecodeFourSided(model, out var width, out _))
+            return string.IsNullOrWhiteSpace(size) || (IsFourSidedSize(size) && (width.Length == 0 || width == size))
+                ? FireplaceType.Indoor : FireplaceType.Unknown;
         if (FindFourSidedModel(model).Length > 0 || IsDiscontinuedCommercialModel(model))
             return FireplaceType.Unknown;
         var compact = Compact(model);
