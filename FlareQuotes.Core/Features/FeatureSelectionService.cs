@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using FlareQuotes.Core.Models;
+using FlareQuotes.Core.Parsing;
 using FlareQuotes.Core.Services;
 
 namespace FlareQuotes.Core.Features;
@@ -21,7 +22,15 @@ public sealed class FeatureSelectionService : IFeatureSelectionService
     public IReadOnlyList<FeatureOption> DetectFromText(string rawText, FireplaceType type) =>
         DetectFromText(rawText, type, null);
 
-    public IReadOnlyList<FeatureOption> DetectFromText(string rawText, FireplaceType type, string? model)
+    public IReadOnlyList<FeatureOption> DetectFromText(string rawText, FireplaceType type, string? model) =>
+        DetectOptions(RequestOptions.Parse(rawText), type, model);
+
+    internal IReadOnlyList<FeatureOption> DetectOptions(RequestOptions options, FireplaceType type, string? model,
+        List<string>? warnings = null) =>
+        options.Select(text => MatchFeatures(text, type, model, options.Included), feature => feature.Key,
+            warnings, feature => feature.DisplayName);
+
+    private IReadOnlyList<FeatureOption> MatchFeatures(string rawText, FireplaceType type, string? model, string context)
     {
         var haystack = Normalize(rawText);
         if (string.IsNullOrWhiteSpace(haystack))
@@ -35,7 +44,7 @@ public sealed class FeatureSelectionService : IFeatureSelectionService
             // Auto-fill may have already reduced DVFS70EH to the style label. Only accept
             // upgrade SKUs paired with matching dimensions, including E as an EH alias.
             if (size.Length == 0)
-                FireplaceModelClassifier.TryDecodeFourSided(FireplaceModelClassifier.FindFourSidedModel(rawText),
+                FireplaceModelClassifier.TryDecodeFourSided(FireplaceModelClassifier.FindFourSidedModel(context),
                     out size, out height);
             if (size.Length > 0)
             {

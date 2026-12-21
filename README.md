@@ -1,8 +1,16 @@
-# Flare Fireplace Quotes v1.74.1
+# Flare Fireplace Quotes v1.75.0
 
 Windows WPF application for turning fireplace quote requests into priced PDFs, reviewed specification links, and Gmail drafts.
 
 ## Release highlights
+
+v1.75.0 adds request checks, one-step Undo, local configuration favorites and visible save status.
+
+- Paste a model and quantity, or put each model and its options under a distinct room name. Review any conflict before applying the request. An explicit Auto-fill updates supplied details and retains omitted values and compatible selections.
+- A blue dot identifies an imported value. Green marks the next field. Click the readiness message or press F6 to move there. Use Ctrl+R for the request, Ctrl+M for the model, Ctrl+Enter in the request to apply it and Ctrl+Shift+P to preview.
+- Use Undo after clearing a quote, removing a fireplace, recalling a quote or applying a request. Ctrl+Z outside text fields does the same. The recovery point lasts until another edit or a completed draft and stays in this window.
+- Favorites reuse dimensions and selections. They exclude quantities, discounts, prices and customer details. Add or clear the current fireplace before applying a favorite.
+- Review the prompts in Preview and Review links. Select an item to return to that field. Advisories do not prevent PDF creation. A valid single customer email is still required for a Gmail draft.
 
 v1.74.1 puts a compact request bar above a wider selector. Use Paste request or Ctrl+V in the box to fill a blank quote. Switch to Side by side to keep the request open while choosing options. Recent quotes and Clear quote stay in the toolbar. Project and customer fields are below the fireplace options. The style picker, current fireplace summary and Review links show clear glass.
 
@@ -54,7 +62,7 @@ checked-in 45% aggregate line-coverage floor across production assemblies.
 Run these commands from the repository root after the validation commands pass:
 
 ```powershell
-$releaseVersion = "1.74.1"
+$releaseVersion = "1.75.0"
 $publishDir = Join-Path (Get-Location) "FlareQuotes.App\bin\Release\net10.0-windows\win-x64\publish"
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 
@@ -70,7 +78,7 @@ If Inno Setup is installed elsewhere, replace `$iscc` with the full path to `ISC
 
 Deliver updates through the app's startup update prompt. Publish the versioned GitHub release and signed update feed, then verify that the previous installed version detects the update. Do not provide standalone installer downloads as the normal update handoff.
 
-Publish only from a clean, passing commit tagged `v1.74.1`, matching `Directory.Build.props`. The tag-driven GitHub
+Publish only from a clean, passing commit tagged `v1.75.0`, matching `Directory.Build.props`. The tag-driven GitHub
 workflow performs formatting, tests, rendered Windows UI checks, packaging, manifest signing, and installer hash
 verification before publishing. CodeQL continues independently on source changes. The updater metadata points to
 that exact versioned installer and records its exact size and SHA-256.

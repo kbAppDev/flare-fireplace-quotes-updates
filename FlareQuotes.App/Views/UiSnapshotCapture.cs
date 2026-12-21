@@ -257,6 +257,12 @@ internal static class UiSnapshotCapture
                 renderWindow.QuoteWorkspacePane.ActualWidth < 820 || viewModel.RawRequest != requestText ||
                 renderWindow.CurrentCard.Visibility != Visibility.Visible || !viewModel.CanGeneratePreview)
                 throw new InvalidOperationException("Auto-fill did not preserve the request and current fireplace in the full-width editor.");
+            if (!renderWindow.UndoQuoteButton.IsEnabled || renderWindow.UndoQuoteButton.Visibility != Visibility.Visible ||
+                !viewModel.ImportedFields.Contains(nameof(viewModel.Size)) ||
+                !viewModel.ImportedFields.Contains(nameof(viewModel.SelectedFeatures)))
+                throw new InvalidOperationException("Pasted selections need field indicators and an undo action.");
+            AssertWithinRoot(renderWindow.FavoritesButton, mainFrame, "Fireplace favorites");
+            AssertWithinRoot(renderWindow.UndoQuoteButton, mainFrame, "Undo auto-fill");
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "auto-fill-minimum.png"));
             renderWindow.RequestToggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
             mainFrame.UpdateLayout();
@@ -287,6 +293,28 @@ internal static class UiSnapshotCapture
                 .SingleOrDefault(image => image.DataContext is UrlVerificationFireplaceCard { StyleKey: "FS" });
             if (reviewImage?.Source is null || reviewImage.ActualHeight <= 0)
                 throw new InvalidOperationException("Missing Four-Sided review image.");
+
+            // Use the real review button on a quote lacking just the recipient. This tests
+            // navigation without opening a menu or changing the clipboard.
+            viewModel.ProjectName = "Lakeview";
+            viewModel.WorkflowStage = QuoteWorkflowStage.PdfPreview;
+            ArrangeAtSize(mainFrame, 1180, 760);
+            if (viewModel.QuoteChecks.Count != 1 || viewModel.QuoteChecks[0].Field != nameof(viewModel.Email))
+                throw new InvalidOperationException("Expected a single recipient reminder.");
+            AssertWithinRoot(renderWindow.PreviewChecksButton, mainFrame, "Quote checks");
+            renderWindow.PreviewChecksButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            mainFrame.UpdateLayout();
+            if (viewModel.WorkflowStage != QuoteWorkflowStage.Review)
+                throw new InvalidOperationException("Quote checks did not return to the editor.");
+
+            viewModel.ClearCommand.Execute(null);
+            viewModel.RawRequest = "Model: DVFF60H\nSize: 70\nGlass height: 30";
+            await viewModel.AutoFillNewPasteAsync();
+            ArrangeAtSize(mainFrame, 1180, 760);
+            if (viewModel.CanGeneratePreview || renderWindow.ImportReviewButton.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("Conflicting dimensions must keep a visible review action.");
+            AssertWithinRoot(renderWindow.ImportReviewButton, mainFrame, "Resolve request conflicts");
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "request-conflict.png"));
 
             var metrics = new {
                 generatedUtc = DateTime.UtcNow,

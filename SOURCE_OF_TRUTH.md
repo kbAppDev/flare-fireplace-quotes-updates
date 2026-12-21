@@ -1,6 +1,6 @@
 # Flare Fireplace Quotes Source of Truth
 
-Version: **1.74.1** (Compact request bar and clear glass on fireplace cards)
+Version: **1.75.0** (Safer request import and guided quote review)
 
 Repository: `kbAppDev/flare-fireplace-quotes-updates`
 
@@ -26,6 +26,10 @@ THIRD-PARTY-NOTICES.md
 The pinned `flare-quotes-v2-latest.json` file is mandatory-signed updater metadata. The automated workflow creates it
 from the final installer's exact version, release URL, byte size, and SHA-256, verifies the signature and assets in
 a draft release, and only then publishes. The v1 file remains solely to bootstrap existing v1.6.8 installations.
+
+v1.75.0 routes automatic and explicit imports through QuoteRequestAnalyzer. Automatic import requires an empty quote. Distinct, named, complete rooms can be imported as a group. Conflicts and incomplete groups need review. Explicit single-fireplace imports merge supplied information into the editor. Preview and link review include advisory checks with direct navigation. Existing pricing, draft restrictions and supported manual workflows remain in place.
+
+One-step Undo holds the previous edit state in memory only. Per-user favorites store catalog choices, never prices or customer details. Autosave reports success and failure in the builder. The embedded PDF control is released after two minutes outside Preview. Outdoor link lookup reuses a workbook within one quote only.
 
 v1.74.1 uses a single row of seven Indoor cards in compact view. Side by side keeps the request open to the left and wraps the cards. Paste request and Ctrl+V use the same guarded import. Apply an edited request deliberately using Auto-fill or Ctrl+Enter. Recent quotes and Clear quote remain available with the request hidden.
 

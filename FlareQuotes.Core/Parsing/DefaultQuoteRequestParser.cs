@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using FlareQuotes.Core.Email;
+using FlareQuotes.Core.Features;
+using FlareQuotes.Core.Media;
 using FlareQuotes.Core.Models;
 using FlareQuotes.Core.Services;
 
@@ -101,41 +103,42 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
         return match.Success ? NormalizeGlassHeight(match.Groups[1].Value) : string.Empty;
     }
 
+    // Reuse the same ordered SKU grammar for both the single-unit parser and
+    // multi-unit boundaries. Do not split a DG-FS or RD-TRA upgrade into a unit.
+    internal static readonly Regex BaseCode = new(
+        @"(?<![\w@.])(?<!\b(?:DG|RB|RD|NT|BL|LS)[\p{Pd} ]+)(?:" +
+        FireplaceModelClassifier.CommercialSkuPattern +
+        @"|FLARE[\p{Pd} ]+(?:VFF|VST|VLC|VRC|VDC|FF|ST|LC|RC|DC|RD|TRA)[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|E|H|R))?" +
+        @"|PASS[\p{Pd} ]*(?:FF|ST)[\p{Pd} ]*30[\p{Pd} ]*EH" +
+        @"|(?:DV[\p{Pd} ]*)?ST[\p{Pd} ]*\d{2,3}[\p{Pd} ]*(?:EH|E|H|R)?[\p{Pd} ]*(?:OD|IO)" +
+        @"|(?:DV[\p{Pd} ]*)?(?:FF|ST|LC|RC|DC|RD)[\p{Pd} ]*\d{2,3}[\p{Pd} ]*(?:EH|E|H|R)" +
+        @"|(?:FLARE[\p{Pd} ]*|DV[\p{Pd} ]*)?(?:FS|4S)[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|E|H|R|[X×] *\d{2}))?" +
+        @"|(?:VFFF|VFST|VFLC|VFRC|VFDC|VFF|VST|VLC|VRC|VDC)[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|H|R))?" +
+        @"|LDV[\p{Pd} ]*(?:FF|LC|RC|DC)[\p{Pd} ]*\d{3}(?:[\p{Pd} ]*H)?" +
+        @"|(?:FLARE[\p{Pd} ]*)?(?:TRA?[\p{Pd} ]*BON|BON[\p{Pd} ]*TRA?)[\p{Pd} ]*(?:42|46)" +
+        @"|DVTRA[\p{Pd} ]*\d{2,3}|TRA?[\p{Pd} ]*(?:42|46)" +
+        @"|DVPA(?:FF|ST)|(?:FF|ST)[\p{Pd} ]*PASS(?:[\p{Pd} ]*(?:OD|IO))?|PASS[\p{Pd} ]*(?:FF|ST)" +
+        @")\b(?![\p{Pd}@]\w|\.\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static string FindCompleteFireplaceCode(string? value)
     {
         var text = value ?? string.Empty;
-
-        foreach (var pattern in new[]
-                 {
-                     "(?i)" + FireplaceModelClassifier.CommercialSkuPattern,
-                     @"(?i)\b(?:FLARE[\p{Pd} ]+(?:VFF|VST|VLC|VRC|VDC|FF|ST|LC|RC|DC|RD|TRA)[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|E|H|R))?|PASS[\p{Pd} ]*(?:FF|ST)[\p{Pd} ]*30[\p{Pd} ]*EH)\b(?![\p{Pd}]\w)",
-                     @"(?i)\b(?:DV[\p{Pd} ]*)?ST[\p{Pd} ]*\d{2,3}[\p{Pd} ]*(?:EH|E|H|R)?[\p{Pd} ]*(?:OD|IO)\b",
-                     @"(?i)\bDV[-\s]*(?:FF|ST|LC|RC|DC|RD)[-\s]*\d{2,3}[-\s]*(?:EH|E|H|R)\b",
-                     @"(?i)\b(?:VFFF|VFST|VFLC|VFRC|VFDC|VFF|VST|VLC|VRC|VDC)[-\s]*\d{2,3}(?:[-\s]*(?:EH|H|R))?\b",
-                     @"(?i)\bLDV[-\s]*(?:FF|LC|RC|DC)[-\s]*\d{3}(?:[-\s]*H)?\b",
-                     @"(?i)\b(?:FLARE[-\s]*)?(?:TRA[-\s]*BON|TR[-\s]*BON|BON[-\s]*TRA?)[-\s]*(?:42|46)\b",
-                     @"(?i)\bDVTRA[-\s]*\d{2,3}\b",
-                     @"(?i)\b(?:TRA|TR)[-\s]*(?:42|46)\b",
-                     @"(?i)\bDVPA(?:FF|ST)\b"
-                 })
-        {
-            var match = Regex.Match(text, pattern);
-            if (match.Success)
-                return match.Value;
-        }
-
-        return string.Empty;
+        var commercial = Regex.Match(text, FireplaceModelClassifier.CommercialSkuPattern, RegexOptions.IgnoreCase);
+        return commercial.Success ? commercial.Value : BaseCode.Match(text).Value;
     }
 
     private static DecodedFireplaceCode? TryDecodeCompleteFireplaceCode(string? value)
     {
         var compact = Regex.Replace(FireplaceModelClassifier.NormalizeCatalogModel(value), @"[^A-Za-z0-9]", string.Empty).ToUpperInvariant();
 
-        if (compact == "FFPASS")
+        if (compact is "FFPASS" or "PASSFF")
             return new DecodedFireplaceCode("FFPASS", "30", "60");
 
-        if (compact == "STPASS")
+        if (compact is "STPASS" or "PASSST")
             return new DecodedFireplaceCode("STPASS", "30", "60");
+
+        if (compact is "STPASSOD" or "STPASSIO")
+            return new DecodedFireplaceCode(compact, "30", "60");
 
         var bonfire = Regex.Match(compact, @"^(?:FLARE)?(?:TRABON|TRBON|BONTR|BONTRA)(?<size>42|46)$");
         if (bonfire.Success)
@@ -222,7 +225,7 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
         return string.Empty;
     }
 
-    private static string NormalizeGlassHeight(string? value)
+    internal static string NormalizeGlassHeight(string? value)
     {
         var text = (value ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(text))
@@ -260,13 +263,16 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
 
         foreach (var line in lines)
         {
-            if (line.Contains(':') || line.Contains('@') || Regex.IsMatch(line, @"\d{3}"))
+            if (line.Contains(':') || line.Contains('@') || line.Any(char.IsDigit))
                 continue;
             // Accept one-to-four-word human names, including names such as "Meg".
             // Reject punctuation-heavy text that is more likely to be model or request data.
             if (Regex.IsMatch(
                     line,
-                    @"^[\p{L}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*){0,3}$"))
+                    @"^[\p{L}][\p{L}''.-]*(?:\s+[\p{L}][\p{L}''.-]*){0,3}$") &&
+                !QuoteRequestAnalyzer.IsRequestDescription(line) &&
+                !Regex.IsMatch(line, @"(?i)^(?:no|without|with|please|include|remove|quote|exclude|add|omit|do not)\b") &&
+                !OptionDescriptions.Contains(line.TrimEnd('.')))
             {
                 return line;
             }
@@ -274,4 +280,9 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
 
         return string.Empty;
     }
+
+    private static readonly HashSet<string> OptionDescriptions = FeatureCatalog.All.Concat(FeatureCatalog.FourSided)
+        .SelectMany(option => option.Aliases.Append(option.DisplayName))
+        .Concat(MediaCatalog.Classic.Concat(MediaCatalog.Premium).SelectMany(option => option.Aliases.Append(option.Label)))
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
 }

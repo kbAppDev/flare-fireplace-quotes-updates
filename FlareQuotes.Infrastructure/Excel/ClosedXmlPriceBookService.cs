@@ -588,6 +588,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         QuoteRequest request, string pricingPath, CancellationToken cancellationToken = default)
     {
         PriceBookWorkbook? workbook = null;
+        IReadOnlyList<OutdoorResource>? outdoorResources = null;
         IEnumerable<FireplaceQuote> fireplaceInputs =
             request.Fireplaces.Count > 0 ? request.Fireplaces : new List<FireplaceQuote> { ToFireplace(request) };
         var results = new List<ResourceLinkSet>();
@@ -617,7 +618,6 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                 continue;
             }
 
-            workbook ??= await LoadResourceWorkbookAsync(pricingPath, cancellationToken).ConfigureAwait(false);
             // block invalid Large See Through resource links
             if (IsInvalidLargeSeeThroughModel(inputModel, inputSize))
                 continue;
@@ -626,14 +626,22 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                 inputSize = FirstNonBlank(inputSize, SizeDigitsFromModelCode(inputModel));
             // Outdoor Kit type promotion
             type = ApplyIndoorOutdoorSeeThroughForOutdoorKit(type, inputModel, input.Features);
-            var outdoorLinkRow = await Task.Run(
-                                      () => TryGetOutdoorVentFreeResourceRowFromWorkbook(
-                                          type, inputModel, inputSize, inputGlassHeight, cancellationToken),
-                                      cancellationToken)
-                                  .ConfigureAwait(false);
-            var linkRow = outdoorLinkRow ??
-                          TryGetLargeResourceRow(type, inputModel, inputSize, inputGlassHeight) ??
-                          FindResourceRow(workbook, type, inputModel, inputSize, inputGlassHeight);
+            PriceRow? linkRow = null;
+            if (type is FireplaceType.Outdoor or FireplaceType.OutdoorSeeThrough || IsOutdoorVentFreeResourceModel(inputModel))
+            {
+                // Keep the validated snapshot local to this quote. The next quote picks up file changes.
+                outdoorResources ??= await Task.Run(() => LoadOutdoorResources(cancellationToken), cancellationToken)
+                                                .ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                linkRow = FindOutdoorResourceRow(outdoorResources, type, inputModel, inputSize, inputGlassHeight);
+            }
+
+            linkRow ??= TryGetLargeResourceRow(type, inputModel, inputSize, inputGlassHeight);
+            if (linkRow is null)
+            {
+                workbook ??= await LoadResourceWorkbookAsync(pricingPath, cancellationToken).ConfigureAwait(false);
+                linkRow = FindResourceRow(workbook, type, inputModel, inputSize, inputGlassHeight);
+            }
             // Requested resource input model marker
             if (linkRow is not null)
                 linkRow.RawValues["Requested Model"] = type == FireplaceType.IndoorOutdoorSeeThrough ||
@@ -2170,14 +2178,14 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         return string.Empty;
     }
 
-    private static PriceRow? TryGetOutdoorVentFreeResourceRowFromWorkbook(FireplaceType type, string model, string size,
-                                                                          string glassHeight,
-                                                                          CancellationToken cancellationToken)
+    private sealed record OutdoorResource(string Model, string CompactKey, string Product, string Framing,
+                                          string Dimensions, string Cad, string SketchUp, string Revit, string Fallback)
     {
-        if (type is not (FireplaceType.Outdoor or FireplaceType.OutdoorSeeThrough) &&
-            !IsOutdoorVentFreeResourceModel(model))
-            return null;
+        public string Key { get; } = NormalizeOutdoorResourceKey(Model);
+    }
 
+    private IReadOnlyList<OutdoorResource> LoadOutdoorResources(CancellationToken cancellationToken)
+    {
         try
         {
             var root = AppContext.BaseDirectory;
@@ -2195,13 +2203,14 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             var workbookPath = candidates.Select(Path.GetFullPath).FirstOrDefault(File.Exists);
 
             if (string.IsNullOrWhiteSpace(workbookPath))
-                return null;
+                return [];
 
             cancellationToken.ThrowIfCancellationRequested();
             using var workbookBuffer = CreateValidatedWorkbookSnapshot(workbookPath, cancellationToken);
             if (workbookBuffer is null)
-                return null;
+                return [];
 
+            _afterWorkbookSnapshotValidated?.Invoke();
             cancellationToken.ThrowIfCancellationRequested();
             workbookBuffer.Position = 0;
             using var workbook = new XLWorkbook(workbookBuffer);
@@ -2213,36 +2222,11 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             sheet ??= workbook.Worksheets.FirstOrDefault();
 
             if (sheet is null)
-                return null;
-
-            var desiredKeys = OutdoorVentFreeResourceKeys(type, model, size, glassHeight)
-                                  .Select(NormalizeOutdoorResourceKey)
-                                  .Where(x => !string.IsNullOrWhiteSpace(x))
-                                  .Distinct(StringComparer.OrdinalIgnoreCase)
-                                  .ToList();
-
-            if (desiredKeys.Count == 0)
-                return null;
-
-            var requestedSuffix = GlassSuffix(glassHeight);
-            var preferredKeys = requestedSuffix.Equals("R", StringComparison.OrdinalIgnoreCase)
-                                    // The vent-free resource workbook omits the R suffix for 16-inch regular models.
-                                    // Prefer VST70/VFST70 over synthetic VST70R/VFST70R keys.
-                                    ? desiredKeys.Where(k => !Regex.IsMatch(k, @"(?:EH|H|R)$",
-                                                                            RegexOptions.IgnoreCase))
-                                                 .ToList()
-                                    : desiredKeys
-                                      .Where(k => string.IsNullOrWhiteSpace(requestedSuffix) ||
-                                                  k.EndsWith(requestedSuffix,
-                                                             StringComparison.OrdinalIgnoreCase))
-                                      .ToList();
-
-            if (preferredKeys.Count == 0)
-                preferredKeys = desiredKeys;
+                return [];
 
             var usedRows = sheet.RowsUsed().ToList();
             if (usedRows.Count == 0)
-                return null;
+                return [];
 
             var headerRow = usedRows.FirstOrDefault(
                 row =>
@@ -2292,6 +2276,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
 
             var dataRows = hasHeader ? usedRows.Where(row => row.RowNumber() > headerRow!.RowNumber()) : usedRows;
 
+            var resources = new List<OutdoorResource>();
             foreach (var row in dataRows)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -2313,39 +2298,12 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                     !productUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                var rowKeys = new[] { NormalizeOutdoorResourceKey(modelKey), NormalizeOutdoorResourceKey(compactKey) }
-                                  .Where(k => !string.IsNullOrWhiteSpace(k))
-                                  .ToList();
-
-                if (!rowKeys.Any(k => preferredKeys.Contains(k, StringComparer.OrdinalIgnoreCase)))
-                    continue;
-
-                var normalizedModel = FirstNonBlank(modelKey, BuildModelNumber(type, model, size, glassHeight));
-                var fallback = FirstNonBlank(Cell(fallbackCol), FallbackUrl(type));
-
-                var priceRow =
-                    new PriceRow
-                    {
-                        SheetName = "Resource Links",
-                        Sku = normalizedModel,
-                        PartName = normalizedModel,
-                        Description = "Outdoor Vent Free Resource Links"
-                    };
-
-                priceRow.RawValues["Template"] = "Outdoor";
-                priceRow.RawValues["Model #"] = normalizedModel;
-                priceRow.RawValues["Model Number"] = normalizedModel;
-                priceRow.RawValues["Model"] = normalizedModel;
-                priceRow.RawValues["Product Sheet"] = Cell(productCol);
-                priceRow.RawValues["Framing Guide"] = Cell(framingCol);
-                priceRow.RawValues["Dimension File"] = Cell(dimensionCol);
-                priceRow.RawValues["CAD"] = Cell(cadCol);
-                priceRow.RawValues["SketchUp"] = Cell(sketchupCol);
-                priceRow.RawValues["Revit"] = Cell(revitCol);
-                priceRow.RawValues["Fallback URL"] = fallback;
-
-                return priceRow;
+                resources.Add(new OutdoorResource(modelKey, NormalizeOutdoorResourceKey(compactKey), productUrl,
+                                                  Cell(framingCol), Cell(dimensionCol), Cell(cadCol),
+                                                  Cell(sketchupCol), Cell(revitCol), Cell(fallbackCol)));
             }
+
+            return resources;
         }
         catch (OperationCanceledException)
         {
@@ -2353,11 +2311,67 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         }
         catch
         {
-            return null;
+            // A missing or unreadable optional workbook falls back to the standard resource rows.
+            return [];
         }
-
-        return null;
     }
+
+    private static PriceRow? FindOutdoorResourceRow(IReadOnlyList<OutdoorResource> resources, FireplaceType type,
+                                                     string model, string size, string glassHeight)
+    {
+        var desiredKeys = OutdoorVentFreeResourceKeys(type, model, size, glassHeight)
+                              .Select(NormalizeOutdoorResourceKey)
+                              .Where(x => !string.IsNullOrWhiteSpace(x))
+                              .Distinct(StringComparer.OrdinalIgnoreCase)
+                              .ToList();
+
+        if (desiredKeys.Count == 0)
+            return null;
+
+        var requestedSuffix = GlassSuffix(glassHeight);
+        var preferredKeys = requestedSuffix.Equals("R", StringComparison.OrdinalIgnoreCase)
+                                // The vent-free resource workbook omits the R suffix for 16-inch regular models.
+                                // Prefer VST70/VFST70 over synthetic VST70R/VFST70R keys.
+                                ? desiredKeys.Where(k => !Regex.IsMatch(k, @"(?:EH|H|R)$",
+                                                                        RegexOptions.IgnoreCase))
+                                             .ToList()
+                                : desiredKeys
+                                  .Where(k => string.IsNullOrWhiteSpace(requestedSuffix) ||
+                                              k.EndsWith(requestedSuffix,
+                                                         StringComparison.OrdinalIgnoreCase))
+                                  .ToList();
+
+        if (preferredKeys.Count == 0)
+            preferredKeys = desiredKeys;
+
+        // Keep the first matching worksheet row and isolate the per-fireplace requested model marker.
+        var resource = resources.FirstOrDefault(r => preferredKeys.Contains(r.Key, StringComparer.OrdinalIgnoreCase) ||
+                                                     preferredKeys.Contains(r.CompactKey, StringComparer.OrdinalIgnoreCase));
+        if (resource is null)
+            return null;
+
+        var priceRow = new PriceRow
+        {
+            SheetName = "Resource Links",
+            Sku = resource.Model,
+            PartName = resource.Model,
+            Description = "Outdoor Vent Free Resource Links"
+        };
+
+        priceRow.RawValues["Template"] = "Outdoor";
+        priceRow.RawValues["Model #"] = resource.Model;
+        priceRow.RawValues["Model Number"] = resource.Model;
+        priceRow.RawValues["Model"] = resource.Model;
+        priceRow.RawValues["Product Sheet"] = resource.Product;
+        priceRow.RawValues["Framing Guide"] = resource.Framing;
+        priceRow.RawValues["Dimension File"] = resource.Dimensions;
+        priceRow.RawValues["CAD"] = resource.Cad;
+        priceRow.RawValues["SketchUp"] = resource.SketchUp;
+        priceRow.RawValues["Revit"] = resource.Revit;
+        priceRow.RawValues["Fallback URL"] = FirstNonBlank(resource.Fallback, FallbackUrl(type));
+        return priceRow;
+    }
+
     private static IEnumerable<string> OutdoorVentFreeResourceKeys(FireplaceType type, string model, string size,
                                                                    string glassHeight)
     {
