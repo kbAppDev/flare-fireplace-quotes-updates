@@ -266,6 +266,9 @@ public sealed partial class MainViewModel : ObservableObject
         InitializeWorkflowPolish();
         InitializeMessaging();
         InitializeAutosave();
+        InitializeQuoteUndo();
+        InitializeImportTracking();
+        InitializeQuoteGuidance();
     }
 
     public string RawRequest
@@ -274,8 +277,11 @@ public sealed partial class MainViewModel : ObservableObject
         set
         {
             if (SetProperty(ref _rawRequest, value))
+            {
+                ResetImportTracking();
                 RequestHint = string.IsNullOrEmpty(value) ? string.Empty
-                    : "Auto-fill replaces the current details and fireplace selections. Press Ctrl+Enter to apply.";
+                    : "Auto-fill updates the details you supply and keeps the rest. Press Ctrl+Enter to apply.";
+            }
         }
     }
 
@@ -976,123 +982,6 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(ActivePriceBookLabel));
     }
 
-    // Called only after a paste into an empty request box. Never replace a draft or
-    // treat typing, restoring a quote or editing the original request as a new import.
-    public async Task AutoFillNewPasteAsync()
-    {
-        if (!AutoFillCommand.CanExecute(null) || WorkflowStage != QuoteWorkflowStage.Review ||
-            string.IsNullOrWhiteSpace(RawRequest) || FireplaceQuantity != 1 ||
-            LeadTime != "3-5 Business Days" || !string.IsNullOrWhiteSpace(CustomLeadTime) ||
-            HasUnfinishedQuoteContent(CaptureUnfinishedQuoteState(), includeRequest: false))
-            return;
-        // Multiple model lines may have separate option lists. Keep them visible for review.
-        if (Regex.Count(RawRequest, @"(?im)^[ \t]*(?:fireplace[ \t]+)?(?:model|style)[ \t]*:") > 1)
-        {
-            RequestHint = StatusMessage = "Multiple fireplaces found. Review one request at a time before using Auto-fill.";
-            return;
-        }
-        var parsed = _parser.Parse(RawRequest);
-        if (string.IsNullOrWhiteSpace(parsed.Model) || FireplaceModelClassifier.PricingIssue(parsed.Model).Length > 0)
-        {
-            RequestHint = "No supported fireplace recognized. Check the request or choose a style below.";
-            return;
-        }
-        await FillRequestAsync(parsed);
-        if (!HasCompleteSelection)
-        {
-            IsRequestCollapsed = false;
-            if (ModelPricingIssue.Length == 0)
-                ValidatePickerSelection(true);
-            RequestHint = StatusMessage = ModelPricingIssue;
-        }
-    }
-
-    private async Task AutoFillAsync()
-    {
-        if (string.IsNullOrWhiteSpace(RawRequest))
-        {
-            IsRequestCollapsed = false;
-            return;
-        }
-        await FillRequestAsync(_parser.Parse(RawRequest));
-    }
-
-    private async Task FillRequestAsync(QuoteRequest parsed)
-    {
-        ValidatePickerSelection(false);
-        FireplaceQuantity = 1;
-        DiscountPercentText = string.Empty;
-        ProjectName = parsed.ProjectName;
-        ClientName = parsed.ClientName;
-        Email = EmailAddressNormalizer.NormalizeSingleOrEmpty(parsed.Email);
-        Phone = parsed.Phone;
-        Postal = await ResolveProjectAddressForQuoteAsync(parsed.Postal, RawRequest);
-        InstallDate = parsed.InstallDate;
-
-        if (IsDiscontinuedCommercialModel(parsed.Model))
-        {
-            IsRequestCollapsed = false;
-            Model = Size = GlassHeight = FireplaceLocation = string.Empty;
-            LeadTime = "3-5 Business Days";
-            ClearFeatureSelections();
-            ClearPremiumMediaSelections();
-            ClearAdditionalClassicMedia();
-            ClassicMediaChoice = null;
-            ResetStylePicker();
-            StatusMessage = "Commercial fireplace models are discontinued and cannot be quoted.";
-            UpdateStatusCards();
-            return;
-        }
-
-        if (FireplaceModelClassifier.TryDecodeFourSided(parsed.Model, out var skuWidth, out var skuHeight))
-        {
-            // Never let the editor discard contradictory specifications by decoding a SKU a second time.
-            Model = "Four-Sided";
-            Size = skuWidth.Length > 0 && skuWidth != parsed.Size ? string.Empty : parsed.Size;
-            GlassHeight = skuHeight.Length > 0 && skuHeight != parsed.GlassHeight ? string.Empty : parsed.GlassHeight;
-        }
-        else
-        {
-            // Give an explicit model priority over codes mentioned elsewhere in forwarded mail.
-            Model = string.IsNullOrWhiteSpace(parsed.Model)
-                ? ExtractIndoorOutdoorSeeThroughModelCode(RawRequest)
-                : IsIndoorOutdoorSeeThroughModelCode(parsed.Model)
-                    ? FirstNonBlank(ExtractIndoorOutdoorSeeThroughModelCode(parsed.Model), parsed.Model)
-                    : parsed.Model;
-            Size = parsed.Size;
-            GlassHeight = FirstNonBlank(NormalizeGlassHeightAlias(parsed.GlassHeight),
-                ExtractGlassHeightFromModelCode(parsed.Model), ExtractGlassHeightFromModelCode(RawRequest));
-        }
-        ApplyPassageDefaultsForModel(Model);
-        FireplaceLocation = parsed.FireplaceLocation;
-        LeadTime = "3-5 Business Days";
-        var type = DetectType(Model, Size);
-        RefreshSelectionOptions(preserveSelected: false, forceType: type);
-        ClearFeatureSelections();
-        var selectionModel = IsFourSided && ConfigurationIssue(Model, Size, GlassHeight).Length == 0
-            ? CanonicalModelForQuote(Model, type, Size, GlassHeight) : Model;
-        foreach (var feature in _featureSelectionService.DetectFromText(RawRequest, type, selectionModel))
-            SetFeatureSelected(feature.Key, true);
-        ClearPremiumMediaSelections();
-        ClassicMediaChoice = null;
-        foreach (var media in _mediaSelectionService.DetectFromText(RawRequest, type, selectionModel))
-        {
-            if (media.IsPremium)
-                SetPremiumMediaSelected(media.Key, true);
-            else if (ClassicMediaChoice is null)
-                ClassicMediaChoice = ClassicMediaOptions.FirstOrDefault(x => x.Key == media.Key);
-        }
-        var selectionCount = SelectedFeatures.Count + SelectedPremiumMedia.Count + (ClassicMediaChoice is null ? 0 : 1);
-        IsRequestCollapsed = !IsRequestSideBySide && ModelPricingIssue.Length == 0 &&
-                             (!string.IsNullOrWhiteSpace(Model) || !string.IsNullOrWhiteSpace(ProjectName) ||
-                              !string.IsNullOrWhiteSpace(ClientName) || !string.IsNullOrWhiteSpace(Email));
-        IsStylePickerOpen = !HasSelectedStyle;
-        StatusMessage = ModelPricingIssue is { Length: > 0 } issue ? issue
-                        : selectionCount == 0 ? "Auto-fill complete. Manual selections remain available."
-                                            : $"Auto-fill complete. Auto-selected {selectionCount} selection(s).";
-        UpdateStatusCards();
-    }
-
     private static Task<string> ResolveProjectAddressForQuoteAsync(string? parsedValue, string? rawRequest)
     {
         var value = FirstNonBlank(parsedValue, ExtractLabeledProjectAddress(rawRequest), ExtractLooseUsZip(rawRequest));
@@ -1164,6 +1053,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void Clear()
     {
+        var previous = CaptureQuoteUndo();
+        ResetImportTracking();
         ValidatePickerSelection(false);
         IsRequestCollapsed = false;
         IsRequestSideBySide = false;
@@ -1202,6 +1093,7 @@ public sealed partial class MainViewModel : ObservableObject
         ManualUrlToolName = ManualUrlValue = string.Empty;
         SpecLinkValidationMessage = string.Empty;
         ClearUnfinishedQuote();
+        RememberQuoteForUndo(previous, "Undo clear");
     }
 
     private async Task NextToPreviewAsync()
@@ -3313,9 +3205,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void RemoveFireplace(FireplaceQuoteDraft? fireplace)
     {
-        if (fireplace is null)
+        if (fireplace is null || !Fireplaces.Contains(fireplace))
             return;
 
+        var previous = CaptureQuoteUndo();
         var wasEditing = ReferenceEquals(_editingFireplace, fireplace);
         Fireplaces.Remove(fireplace);
         if (wasEditing)
@@ -3328,6 +3221,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(FireplaceQuoteSummary));
         StatusMessage = "Fireplace removed from the quote.";
         NotifyFireplaceContextChanged();
+        RememberQuoteForUndo(previous, "Undo remove");
     }
 
     // Loads an already-added fireplace into the builder while keeping the original
@@ -4259,6 +4153,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ClearQuoteAfterSuccessfulEmail()
     {
+        ForgetQuoteUndo();
+        ResetImportTracking();
         ValidatePickerSelection(false);
         IsRequestCollapsed = false;
         IsRequestSideBySide = false;
@@ -4302,7 +4198,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void RecallQuote(object? value)
     {
-        EndFireplaceEdit();
         var snapshot = value as LastQuoteSnapshot ?? _lastCompletedQuoteSnapshot;
 
         if (snapshot is null)
@@ -4312,6 +4207,10 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        var previous = CaptureQuoteUndo();
+        ResetImportTracking();
+        _useCompletedQuoteForMessages = false;
+        EndFireplaceEdit();
         ValidatePickerSelection(false);
         IsStylePickerOpen = string.IsNullOrWhiteSpace(snapshot.Model);
         RawRequest = snapshot.RawRequest;
@@ -4369,6 +4268,7 @@ public sealed partial class MainViewModel : ObservableObject
         RestoreRecallWorkflow(snapshot);
         SetRecallBaseline(snapshot.Prices ?? new QuotePriceSnapshot { QuoteDate = snapshot.CreatedAt.ToLocalTime().ToString("d") });
         ScheduleUnfinishedQuoteSave();
+        RememberQuoteForUndo(previous, "Undo recall");
     }
 
     private static FireplaceQuoteDraft CloneFireplaceDraftForRecall(FireplaceQuoteDraft fireplace)

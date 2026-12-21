@@ -37,7 +37,10 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _pickerPriceLookup;
     private WebView2? _pdfPreviewWebView;
     private Uri? _pdfPreviewDocumentUri;
-    private bool _pdfPreviewInitializing;
+    private Task _pdfPreviewInitialization = Task.CompletedTask;
+    private CancellationTokenSource? _pdfPreviewLifetime;
+    private readonly DispatcherTimer _pdfPreviewIdleTimer = new() { Interval = TimeSpan.FromMinutes(2) };
+    private bool _pdfPreviewClosed;
     private bool _hasCheckedForStartupUpdates;
     private FrameworkElement? _selectedChipDragElement;
     private object? _selectedChipDragItem;
@@ -65,6 +68,7 @@ public partial class MainWindow : Window
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
         Closed += MainWindow_Closed;
+        _pdfPreviewIdleTimer.Tick += PdfPreviewIdleTimer_Tick;
 
         ApplySavedTheme();
     }
@@ -90,14 +94,9 @@ public partial class MainWindow : Window
             viewModel.PropertyChanged -= ViewModel_PropertyChanged;
         _pickerPriceLookup?.Cancel();
 
-        try
-        {
-            _pdfPreviewWebView?.Dispose();
-        }
-        catch
-        {
-            // Preview cleanup must never block shutdown.
-        }
+        _pdfPreviewClosed = true;
+        _pdfPreviewIdleTimer.Tick -= PdfPreviewIdleTimer_Tick;
+        ReleasePdfPreview();
     }
 
     private async void MainWindow_Closing(object? sender, CancelEventArgs e)
@@ -108,7 +107,13 @@ public partial class MainWindow : Window
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (sender is MainViewModel vm && e.PropertyName is nameof(MainViewModel.PickerSummary) or nameof(MainViewModel.ActivePriceBookLabel))
+        if (sender is not MainViewModel vm)
+            return;
+        var showingNotice = e.PropertyName == nameof(MainViewModel.ImportNotice) && vm.ImportNotice.Length > 0;
+        var showingPicker = e.PropertyName == nameof(MainViewModel.IsQuoteEmpty) && vm.IsQuoteEmpty && vm.IsStylePickerOpen;
+        if (showingNotice || showingPicker)
+            BuilderScroll.ScrollToHome();
+        if (e.PropertyName is nameof(MainViewModel.PickerSummary) or nameof(MainViewModel.ActivePriceBookLabel))
             _ = RefreshPickerPriceAsync(vm);
         if (e.PropertyName is nameof(MainViewModel.WorkflowStage) or nameof(MainViewModel.GeneratedPdfPath)
                 or nameof(MainViewModel.GeneratedPdfUri))
@@ -1208,37 +1213,64 @@ public partial class MainWindow : Window
 
     private async Task TryLoadPdfPreviewAsync()
     {
-        if (DataContext is not MainViewModel viewModel)
+        if (_pdfPreviewClosed || DataContext is not MainViewModel viewModel)
             return;
 
         if (viewModel.WorkflowStage != QuoteWorkflowStage.PdfPreview)
+        {
+            // Keep quick trips to Review links fast, but release Edge when the preview stays idle.
+            if (_pdfPreviewWebView is not null)
+                _pdfPreviewIdleTimer.Start();
             return;
+        }
 
+        _pdfPreviewIdleTimer.Stop();
         var pdfUri = viewModel.GeneratedPdfUri;
-        if (pdfUri is null || !File.Exists(pdfUri.LocalPath))
+        if (pdfUri is null)
         {
             ShowPdfPreviewFallback("PDF preview will load after the quote PDF is generated.");
             return;
         }
 
+        var webView = _pdfPreviewWebView;
         try
         {
-            await EnsurePdfPreviewControlAsync();
-
-            if (_pdfPreviewWebView is null)
+            if (webView is null)
             {
-                ShowPdfPreviewFallback("Live preview is unavailable. Use Open Generated PDF.");
-                return;
+                webView = new WebView2
+                {
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Stretch
+                };
+                _pdfPreviewWebView = webView;
+                _pdfPreviewLifetime = new CancellationTokenSource();
+                _pdfPreviewInitialization = InitializePdfPreviewAsync(webView, _pdfPreviewLifetime.Token);
             }
 
+            // Stage, path and URI notifications can overlap while WebView2 starts.
+            await _pdfPreviewInitialization;
+            if (webView != _pdfPreviewWebView || viewModel.WorkflowStage != QuoteWorkflowStage.PdfPreview ||
+                viewModel.GeneratedPdfUri != pdfUri)
+                return;
+
             PdfPreviewFallback.Visibility = Visibility.Collapsed;
-            _pdfPreviewWebView.Visibility = Visibility.Visible;
-            _pdfPreviewDocumentUri = pdfUri;
-            _pdfPreviewWebView.Source = BuildPdfPreviewUri(pdfUri);
+            webView.Visibility = Visibility.Visible;
+            if (_pdfPreviewDocumentUri != pdfUri)
+            {
+                _pdfPreviewDocumentUri = pdfUri;
+                webView.Source = BuildPdfPreviewUri(pdfUri);
+            }
         }
-        catch
+        catch (Exception error)
         {
-            ShowPdfPreviewFallback("Live preview could not load on this machine. Use Open Generated PDF.");
+            // An old initialization may finish after the idle timer disposed it or a new preview opened.
+            if (webView != _pdfPreviewWebView)
+                return;
+
+            Trace.TraceWarning("PDF preview could not load ({0}).", error.GetType().Name);
+            ReleasePdfPreview();
+            if (viewModel.WorkflowStage == QuoteWorkflowStage.PdfPreview)
+                ShowPdfPreviewFallback("Live preview could not load on this machine. Use Open Generated PDF.");
         }
     }
 
@@ -1249,41 +1281,64 @@ public partial class MainWindow : Window
         var baseUri = pdfUri.AbsoluteUri.Split('#')[0];
         return new Uri(baseUri + "#toolbar=0&navpanes=0&scrollbar=1");
     }
-    private async Task EnsurePdfPreviewControlAsync()
+
+    private async Task InitializePdfPreviewAsync(WebView2 webView, CancellationToken cancellationToken)
     {
-        if (_pdfPreviewWebView is not null || _pdfPreviewInitializing)
+        PdfPreviewHost.Content = webView;
+        // WebView2 can leave startup pending when the host is disposed during initialization.
+        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: AppPaths.WebView2)
+                                                      .WaitAsync(cancellationToken);
+        if (webView != _pdfPreviewWebView)
             return;
 
-        _pdfPreviewInitializing = true;
+        await webView.EnsureCoreWebView2Async(environment).WaitAsync(cancellationToken);
+        if (webView != _pdfPreviewWebView)
+            return;
+
+        var core = webView.CoreWebView2 ?? throw new InvalidOperationException("WebView2 did not initialize.");
+        core.Settings.AreDefaultContextMenusEnabled = true;
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+        core.NavigationStarting += PdfPreview_NavigationStarting;
+        core.NewWindowRequested += PdfPreview_NewWindowRequested;
+    }
+
+    private void PdfPreviewIdleTimer_Tick(object? sender, EventArgs e)
+    {
+        _pdfPreviewIdleTimer.Stop();
+        if (DataContext is not MainViewModel { WorkflowStage: QuoteWorkflowStage.PdfPreview })
+            ReleasePdfPreview();
+    }
+
+    private void ReleasePdfPreview()
+    {
+        _pdfPreviewIdleTimer.Stop();
+        var webView = _pdfPreviewWebView;
+        _pdfPreviewWebView = null;
+        _pdfPreviewDocumentUri = null;
+        _pdfPreviewInitialization = Task.CompletedTask;
+        var lifetime = _pdfPreviewLifetime;
+        _pdfPreviewLifetime = null;
+        lifetime?.Cancel();
+        lifetime?.Dispose();
+        if (webView is null)
+            return;
 
         try
         {
-            var webView = new WebView2
+            using (webView)
             {
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch
-            };
-
-            PdfPreviewHost.Content = webView;
-            var webViewUserDataFolder = AppPaths.WebView2;
-
-            var webViewEnvironment = await CoreWebView2Environment.CreateAsync(userDataFolder: webViewUserDataFolder);
-            await webView.EnsureCoreWebView2Async(webViewEnvironment);
-
-            if (webView.CoreWebView2 is not null)
-            {
-                webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
-                webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
-                webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
-                webView.CoreWebView2.NavigationStarting += PdfPreview_NavigationStarting;
-                webView.CoreWebView2.NewWindowRequested += PdfPreview_NewWindowRequested;
+                PdfPreviewHost.Content = null;
+                if (webView.CoreWebView2 is { } core)
+                {
+                    core.NavigationStarting -= PdfPreview_NavigationStarting;
+                    core.NewWindowRequested -= PdfPreview_NewWindowRequested;
+                }
             }
-
-            _pdfPreviewWebView = webView;
         }
-        finally
+        catch (Exception error)
         {
-            _pdfPreviewInitializing = false;
+            Trace.TraceWarning("PDF preview cleanup failed ({0}).", error.GetType().Name);
         }
     }
 

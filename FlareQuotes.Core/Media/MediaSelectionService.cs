@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using FlareQuotes.Core.Models;
+using FlareQuotes.Core.Parsing;
 using FlareQuotes.Core.Services;
 
 namespace FlareQuotes.Core.Media;
@@ -49,7 +50,14 @@ public sealed class MediaSelectionService : IMediaSelectionService
     public IReadOnlyList<MediaOption> DetectFromText(string rawText, FireplaceType type) =>
         DetectFromText(rawText, type, null);
 
-    public IReadOnlyList<MediaOption> DetectFromText(string rawText, FireplaceType type, string? model)
+    public IReadOnlyList<MediaOption> DetectFromText(string rawText, FireplaceType type, string? model) =>
+        DetectOptions(RequestOptions.Parse(rawText), type, model);
+
+    internal IReadOnlyList<MediaOption> DetectOptions(RequestOptions options, FireplaceType type, string? model,
+        List<string>? warnings = null) =>
+        options.Select(text => MatchMedia(text, type, model), media => media.Key, warnings, media => media.Label);
+
+    private IReadOnlyList<MediaOption> MatchMedia(string rawText, FireplaceType type, string? model)
     {
         var haystack = Normalize(rawText);
         if (string.IsNullOrWhiteSpace(haystack))

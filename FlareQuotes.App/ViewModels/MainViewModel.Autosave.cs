@@ -33,12 +33,39 @@ public sealed partial class MainViewModel
     private string? _unfinishedQuotePath;
     private bool _restoringUnfinishedQuote;
     private bool _unfinishedQuoteDiscarded;
-    private bool _autosaveFailureLogged;
+    private bool _retryDiscard;
+    private bool _autosaveFailed;
+    private string _autosaveStatus = string.Empty;
+
+    public bool AutosaveFailed
+    {
+        get => _autosaveFailed;
+        private set => SetProperty(ref _autosaveFailed, value);
+    }
+
+    public string AutosaveStatus
+    {
+        get => _autosaveStatus;
+        private set => SetProperty(ref _autosaveStatus, value);
+    }
+
     private readonly HashSet<SpecLinkDraft> _autosavedSpecLinkItems = [];
     private readonly HashSet<UrlVerificationRowVm> _autosavedSpecRowItems = [];
 
     private void InitializeAutosave()
     {
+        // The same edits that dirty the quote also invalidate Undo, even without a file store.
+        PropertyChanged += AutosavePropertyChanged;
+        Fireplaces.CollectionChanged += AutosaveCollectionChanged;
+        SelectedFeatures.CollectionChanged += AutosaveCollectionChanged;
+        SelectedPremiumMedia.CollectionChanged += AutosaveCollectionChanged;
+        SelectedAdditionalClassicMedia.CollectionChanged += AutosaveCollectionChanged;
+        SpecLinks.CollectionChanged += AutosaveCollectionChanged;
+        SelectedUrlVerificationRows.CollectionChanged += AutosaveCollectionChanged;
+        FireplacePhotoPaths.CollectionChanged += AutosaveCollectionChanged;
+        ReconcileAutosaveItemSubscriptions(SpecLinks, _autosavedSpecLinkItems);
+        ReconcileAutosaveItemSubscriptions(SelectedUrlVerificationRows, _autosavedSpecRowItems);
+
         // Unit fixtures create view models without a WPF application. UI snapshots use synthetic quotes.
         if (Application.Current is null ||
             string.Equals(Environment.GetEnvironmentVariable("FLARE_UI_SNAPSHOT_MODE"), "1",
@@ -69,17 +96,6 @@ public sealed partial class MainViewModel
         };
         _autosaveTimer.Tick += (_, _) => SaveUnfinishedQuote();
 
-        PropertyChanged += AutosavePropertyChanged;
-        Fireplaces.CollectionChanged += AutosaveCollectionChanged;
-        SelectedFeatures.CollectionChanged += AutosaveCollectionChanged;
-        SelectedPremiumMedia.CollectionChanged += AutosaveCollectionChanged;
-        SelectedAdditionalClassicMedia.CollectionChanged += AutosaveCollectionChanged;
-        SpecLinks.CollectionChanged += AutosaveCollectionChanged;
-        SelectedUrlVerificationRows.CollectionChanged += AutosaveCollectionChanged;
-        FireplacePhotoPaths.CollectionChanged += AutosaveCollectionChanged;
-        ReconcileAutosaveItemSubscriptions(SpecLinks, _autosavedSpecLinkItems);
-        ReconcileAutosaveItemSubscriptions(SelectedUrlVerificationRows, _autosavedSpecRowItems);
-
         try
         {
             var state = UnfinishedQuoteStore.LoadOrMigrate<UnfinishedQuoteState>(
@@ -87,6 +103,7 @@ public sealed partial class MainViewModel
             if (state is not null && state.Version == 1)
             {
                 var missingPhotos = RestoreUnfinishedQuoteState(state);
+                AutosaveStatus = "Recovered";
                 StatusMessage = missingPhotos == 0
                                     ? "Recovered your unfinished quote. Review it before generating the PDF."
                                     : $"Recovered your unfinished quote. {missingPhotos} saved photo attachment(s) are no longer available; select them again before drafting.";
@@ -94,6 +111,8 @@ public sealed partial class MainViewModel
         }
         catch (Exception exception)
         {
+            // A close without further edits must not discard an unreadable recovery file.
+            _unfinishedQuoteDiscarded = true;
             LogAutosaveFailure(exception, "restore");
         }
     }
@@ -101,16 +120,22 @@ public sealed partial class MainViewModel
     private void AutosavePropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName is not null && AutosavedProperties.Contains(args.PropertyName))
-            ScheduleUnfinishedQuoteSave();
+        {
+            var navigation = args.PropertyName is nameof(WorkflowStage) or nameof(SelectedUrlVerificationFireplace);
+            ScheduleUnfinishedQuoteSave(quoteEdited: !navigation);
+        }
     }
 
     private void AutosaveCollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
         if (ReferenceEquals(sender, SpecLinks))
             ReconcileAutosaveItemSubscriptions(SpecLinks, _autosavedSpecLinkItems);
-        if (ReferenceEquals(sender, SelectedUrlVerificationRows))
+        var switchingCards = ReferenceEquals(sender, SelectedUrlVerificationRows);
+        if (switchingCards)
             ReconcileAutosaveItemSubscriptions(SelectedUrlVerificationRows, _autosavedSpecRowItems);
-        ScheduleUnfinishedQuoteSave();
+        var loadingLinks = ReferenceEquals(sender, SpecLinks) && !_specLinksReviewed &&
+                           WorkflowStage == QuoteWorkflowStage.PdfPreview;
+        ScheduleUnfinishedQuoteSave(quoteEdited: !switchingCards && !loadingLinks);
     }
 
     private void ReconcileAutosaveItemSubscriptions<T>(IEnumerable<T> items, HashSet<T> observed)
@@ -132,12 +157,20 @@ public sealed partial class MainViewModel
     private void AutosaveItemPropertyChanged(object? sender, PropertyChangedEventArgs args) =>
         ScheduleUnfinishedQuoteSave();
 
-    private void ScheduleUnfinishedQuoteSave()
+    private void ScheduleUnfinishedQuoteSave(bool quoteEdited = true)
     {
-        if (_unfinishedQuotePath is null || _restoringUnfinishedQuote)
+        if (_restoringUnfinishedQuote)
+            return;
+
+        if (quoteEdited)
+            ForgetQuoteUndo();
+        if (_unfinishedQuotePath is null)
             return;
 
         _unfinishedQuoteDiscarded = false;
+        _retryDiscard = false;
+        if (!AutosaveFailed)
+            AutosaveStatus = "Saving…";
         _autosaveTimer?.Stop();
         _autosaveTimer?.Start();
     }
@@ -153,18 +186,27 @@ public sealed partial class MainViewModel
 
     public void ClearUnfinishedQuote()
     {
+        ForgetQuoteUndo();
         _autosaveTimer?.Stop();
         _unfinishedQuoteDiscarded = true;
+        DeleteRecoveryFile();
+    }
+
+    private void DeleteRecoveryFile()
+    {
         if (_unfinishedQuotePath is null)
             return;
 
         try
         {
             File.Delete(_unfinishedQuotePath);
-            _autosaveFailureLogged = false;
+            _retryDiscard = false;
+            AutosaveFailed = false;
+            AutosaveStatus = string.Empty;
         }
         catch (Exception exception)
         {
+            _retryDiscard = true;
             LogAutosaveFailure(exception, "clear");
         }
     }
@@ -172,18 +214,27 @@ public sealed partial class MainViewModel
     private void SaveUnfinishedQuote()
     {
         _autosaveTimer?.Stop();
-        if (_unfinishedQuotePath is null || _restoringUnfinishedQuote || _unfinishedQuoteDiscarded)
+        if (_unfinishedQuotePath is null || _restoringUnfinishedQuote)
             return;
+        if (_unfinishedQuoteDiscarded)
+        {
+            // Retry a temporarily locked file on close without writing the discarded state.
+            if (_retryDiscard)
+                DeleteRecoveryFile();
+            return;
+        }
 
         try
         {
             var state = CaptureUnfinishedQuoteState();
-            if (!HasUnfinishedQuoteContent(state))
-                File.Delete(_unfinishedQuotePath);
-            else
+            var hasContent = HasUnfinishedQuoteContent(state);
+            if (hasContent)
                 UnfinishedQuoteStore.Save(_unfinishedQuotePath, state, UnfinishedQuoteJsonOptions);
+            else
+                File.Delete(_unfinishedQuotePath);
 
-            _autosaveFailureLogged = false;
+            AutosaveFailed = false;
+            AutosaveStatus = hasContent ? "Saved locally" : string.Empty;
         }
         catch (Exception exception)
         {
@@ -193,11 +244,17 @@ public sealed partial class MainViewModel
 
     private void LogAutosaveFailure(Exception exception, string action)
     {
-        if (_autosaveFailureLogged)
+        AutosaveStatus = action switch
+        {
+            "restore" => "Recovery failed",
+            "clear" => "Saved copy remains",
+            _ => "Autosave failed"
+        };
+        if (AutosaveFailed)
             return;
 
-        _autosaveFailureLogged = true;
-        _logger.Warning($"Unfinished quote {action} failed: {SafeForUser(exception.Message)}");
+        AutosaveFailed = true;
+        _logger.Warning($"Unfinished quote {action} failed: {exception.GetType().Name}");
     }
 
     private static bool HasUnfinishedQuoteContent(UnfinishedQuoteState state, bool includeRequest = true) =>
@@ -205,6 +262,8 @@ public sealed partial class MainViewModel
         state.Fireplaces.Count > 0 || state.CurrentFeatures.Count > 0 || state.CurrentPremiumMedia.Count > 0 ||
         state.CurrentAdditionalClassicMedia.Count > 0 || state.SpecLinks.Count > 0 ||
         state.PhotoPaths.Count > 0 || state.CurrentClassicMedia is not null ||
+        state.FireplaceQuantity != 1 || state.LeadTime != "3-5 Business Days" ||
+        !string.IsNullOrWhiteSpace(state.CustomLeadTime) ||
         new[]
         {
             state.ProjectName, state.ClientName, state.Email, state.Phone, state.Postal,
@@ -400,7 +459,15 @@ public sealed partial class MainViewModel
     private void RestoreRecallWorkflow(LastQuoteSnapshot snapshot)
     {
         if (snapshot.WorkflowState is null)
+        {
+            // Older history entries had no attachment or manual-link fields. Never
+            // carry those over from the customer whose work is being replaced.
+            FireplacePhotoPaths.Clear();
+            ManualPhotoAttachmentPath = string.Empty;
+            ManualUrlToolName = ManualUrlValue = string.Empty;
+            CustomLeadTime = string.Empty;
             return;
+        }
 
         var missingPhotos = RestoreUnfinishedQuoteState(snapshot.WorkflowState);
         StatusMessage = missingPhotos == 0

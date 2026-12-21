@@ -10,7 +10,7 @@ using Xunit;
 
 namespace FlareQuotes.Tests.UiRefreshTests;
 
-public sealed class MainViewModelUiRefreshTests
+public sealed partial class MainViewModelUiRefreshTests
 {
     [Theory]
     [InlineData("70 inches")]
