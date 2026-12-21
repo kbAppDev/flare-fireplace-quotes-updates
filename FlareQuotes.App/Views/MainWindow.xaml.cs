@@ -140,8 +140,13 @@ public partial class MainWindow : Window
             if (!lookup.IsCancellationRequested && details.Length > 0)
                 PickerPrice.Text = "  \u00b7  " + details;
         }
-        catch (OperationCanceledException) when (lookup.IsCancellationRequested) { }
-        catch (Exception)
+        catch (OperationCanceledException) when (lookup.IsCancellationRequested)
+        {
+            // A newer selection owns the price label.
+            return;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
+            or ArgumentException or InvalidOperationException or NotSupportedException or FormatException or OverflowException)
         {
             if (!lookup.IsCancellationRequested)
                 PickerPrice.Text = "  \u00b7  Check price in preview";
