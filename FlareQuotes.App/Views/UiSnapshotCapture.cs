@@ -187,9 +187,23 @@ internal static class UiSnapshotCapture
             var builder = BonfireBuilderScroller(renderWindow);
             builder.ScrollToHome();
             mainFrame.UpdateLayout();
+            ValidateStyleCardGlass(picker);
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-picker.png"));
+            ApplySnapshotTheme(renderWindow, dark: false);
+            ArrangeAtSize(mainFrame, 1480, 920);
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "style-picker-light.png"));
+            ApplySnapshotTheme(renderWindow, dark: true);
             ArrangeAtSize(mainFrame, 1180, 760);
+            ValidateRequestBar(renderWindow, mainFrame, empty: true);
+            ValidateIndoorCardRow(picker, builder, mainFrame);
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-picker-minimum.png"));
+            viewModel.IsRequestSideBySide = true;
+            mainFrame.UpdateLayout();
+            if (VisualBounds(fourSidedButton, mainFrame).Top <= VisualBounds(FindVisualElements<Button>(picker).First(), mainFrame).Top)
+                throw new InvalidOperationException("Side-by-side cards must wrap in the narrower editor.");
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "style-picker-beside-request.png"));
+            viewModel.IsRequestSideBySide = false;
+            mainFrame.UpdateLayout();
             viewModel.ProjectName = "Lakeview Renovation";
             viewModel.FireplaceLocation = "Great Room";
             fourSidedButton.Command.Execute(fourSidedButton.CommandParameter);
@@ -240,14 +254,25 @@ internal static class UiSnapshotCapture
             builder.ScrollToHome();
             mainFrame.UpdateLayout();
             if (!viewModel.IsRequestCollapsed || renderWindow.RequestPane.Visibility != Visibility.Collapsed ||
-                renderWindow.QuoteWorkspacePane.ActualWidth < 770 || viewModel.RawRequest.Length == 0 ||
+                renderWindow.QuoteWorkspacePane.ActualWidth < 820 || viewModel.RawRequest != requestText ||
                 renderWindow.CurrentCard.Visibility != Visibility.Visible || !viewModel.CanGeneratePreview)
-                throw new InvalidOperationException("Auto-fill did not preserve the current fireplace and expand the workspace.");
+                throw new InvalidOperationException("Auto-fill did not preserve the request and current fireplace in the full-width editor.");
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "auto-fill-minimum.png"));
             renderWindow.RequestToggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
             mainFrame.UpdateLayout();
-            if (viewModel.IsRequestCollapsed || renderWindow.RequestPane.Visibility != Visibility.Visible)
-                throw new InvalidOperationException("Show request did not restore the request pane.");
+            if (viewModel.IsRequestCollapsed || requestBox.Text != requestText ||
+                !ReferenceEquals(renderWindow.AutoFillRequestButton.Command, viewModel.AutoFillCommand))
+                throw new InvalidOperationException("Show request did not restore the pasted text and Auto-fill command.");
+            ValidateRequestBar(renderWindow, mainFrame, empty: false);
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "request-restored-minimum.png"));
+            renderWindow.SideBySideToggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+            mainFrame.UpdateLayout();
+            if (!viewModel.IsRequestSideBySide || requestBox.Text != requestText || requestBox.ActualHeight < 400 ||
+                VisualBounds(renderWindow.RequestPane, mainFrame).Right > VisualBounds(builder, mainFrame).Left)
+                throw new InvalidOperationException("Side-by-side view must keep the full request beside the quote.");
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "request-beside-quote.png"));
+            renderWindow.SideBySideToggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
+            mainFrame.UpdateLayout();
             viewModel.AddFireplaceCommand.Execute(null);
             await viewModel.NextToSpecLinksCommand.ExecuteAsync(null);
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
@@ -598,7 +623,7 @@ internal static class UiSnapshotCapture
     private static object ValidateMainWindow(MainWindow window, FrameworkElement root, MainViewModel viewModel,
                                              bool expectedDarkTheme = true)
     {
-        AssertWithinRoot(window.RequestPane, root, nameof(window.RequestPane));
+        ValidateRequestBar(window, root, empty: false);
         AssertWithinRoot(window.QuoteWorkspacePane, root, nameof(window.QuoteWorkspacePane));
         AssertWithinRoot(window.FireplaceSummaryPane, root, nameof(window.FireplaceSummaryPane));
         AssertWithinRoot(window.GeneratePreviewButton, root, nameof(window.GeneratePreviewButton));
@@ -609,8 +634,7 @@ internal static class UiSnapshotCapture
         AssertWithinRoot(window.IncreaseFireplaceQuantityButton, root,
                          nameof(window.IncreaseFireplaceQuantityButton));
 
-        AssertRange(window.RequestPane.ActualWidth, 355, 365, "Request pane width");
-        AssertRange(window.QuoteWorkspacePane.ActualWidth, 690, 750, "Quote workspace width");
+        AssertRange(window.QuoteWorkspacePane.ActualWidth, 1080, 1105, "Quote workspace width");
         AssertRange(window.FireplaceSummaryPane.ActualWidth, 335, 345, "Fireplace summary width");
         AssertRange(window.GeneratePreviewButton.ActualWidth, 295, 315, "Generate preview width");
         AssertRange(window.GeneratePreviewButton.ActualHeight, 34, 42, "Generate preview height");
@@ -685,12 +709,11 @@ internal static class UiSnapshotCapture
 
     private static object ValidateMinimumMainWindow(MainWindow window, FrameworkElement root)
     {
-        AssertWithinRoot(window.RequestPane, root, nameof(window.RequestPane));
+        ValidateRequestBar(window, root, empty: false);
         AssertWithinRoot(window.QuoteWorkspacePane, root, nameof(window.QuoteWorkspacePane));
         AssertWithinRoot(window.FireplaceSummaryPane, root, nameof(window.FireplaceSummaryPane));
         AssertWithinRoot(window.GeneratePreviewButton, root, nameof(window.GeneratePreviewButton));
-        AssertRange(window.RequestPane.ActualWidth, 316, 320, "Minimum request pane width");
-        AssertRange(window.QuoteWorkspacePane.ActualWidth, 490, 510, "Minimum quote workspace width");
+        AssertRange(window.QuoteWorkspacePane.ActualWidth, 820, 845, "Minimum quote workspace width");
         AssertRange(window.FireplaceSummaryPane.ActualWidth, 297, 305, "Minimum fireplace summary width");
         AssertRange(window.GeneratePreviewButton.ActualHeight, 34, 42, "Minimum generate preview height");
 
@@ -1009,6 +1032,70 @@ internal static class UiSnapshotCapture
         {
             throw new InvalidOperationException(
                 $"Accessibility name was '{actualName}' but expected '{expectedName}'.");
+        }
+    }
+
+    private static void ValidateRequestBar(MainWindow window, FrameworkElement root, bool empty)
+    {
+        var pane = window.RequestPane;
+        var workspace = window.QuoteWorkspacePane;
+        var action = empty ? window.PasteRequestButton : window.AutoFillRequestButton;
+        var hidden = empty ? window.AutoFillRequestButton : window.PasteRequestButton;
+        if (pane.Visibility != Visibility.Visible || action.Visibility != Visibility.Visible ||
+            hidden.Visibility == Visibility.Visible || empty != (window.RequestTextBox.Text.Length == 0))
+            throw new InvalidOperationException("The request bar must offer Paste when blank and Auto-fill after editing.");
+
+        AssertWithinRoot(pane, root, nameof(window.RequestPane));
+        AssertWithinViewport(pane, workspace, root, "Request bar within quote workspace");
+        AssertRange(pane.ActualWidth, workspace.ActualWidth - 40, workspace.ActualWidth - 28, "Request bar width");
+        AssertRange(pane.ActualHeight, 36, empty ? 48 : 152, "Request bar height");
+        AssertWithinRoot(action, root, action.Name);
+        AssertWithinViewport(action, pane, root, action.Name);
+        AssertWithinRoot(window.RequestTextBox, root, nameof(window.RequestTextBox));
+        AssertWithinViewport(window.RequestTextBox, pane, root, "Request editor");
+    }
+
+    private static void ValidateIndoorCardRow(ItemsControl picker, ScrollViewer builder, FrameworkElement root)
+    {
+        var viewport = FindVisualElements<ScrollContentPresenter>(builder).First();
+        var cards = FindVisualElements<Button>(picker)
+            .Where(button => button.DataContext is MainViewModel.IndoorStyleChoice).ToArray();
+        if (cards.Length != 7)
+            throw new InvalidOperationException("The minimum window must show all seven indoor styles.");
+        var top = VisualBounds(cards[0], root).Top;
+        foreach (var card in cards)
+        {
+            var name = AutomationProperties.GetName(card);
+            AssertWithinRoot(card, root, name);
+            AssertWithinViewport(card, viewport, root, name);
+            AssertRange(VisualBounds(card, root).Top, top - 1, top + 1, $"{name} position in the style row");
+        }
+    }
+
+    private static void ValidateStyleCardGlass(ItemsControl picker)
+    {
+        var cards = FindVisualElements<Image>(picker)
+            .Where(image => image.DataContext is MainViewModel.IndoorStyleChoice)
+            .ToDictionary(image => ((MainViewModel.IndoorStyleChoice)image.DataContext).Key,
+                          image => image.Source, StringComparer.Ordinal);
+
+        // Sample through-openings and solid backs independently of the theme and monitor DPI.
+        foreach (var (key, x, clear) in new[] {
+            ("FF", 320, false), ("ST", 320, true), ("RD", 320, true), ("FS", 320, true),
+            ("LC", 50, true), ("LC", 320, false), ("RC", 590, true), ("RC", 320, false),
+            ("DC", 90, true), ("DC", 320, false), ("DC", 570, true)
+        })
+        {
+            var source = cards[key] ?? throw new InvalidOperationException($"Missing {key} card.");
+            var visual = new DrawingVisual();
+            using (var drawing = visual.RenderOpen())
+                drawing.DrawImage(source, new Rect(0, 0, 640, 400));
+            var bitmap = new RenderTargetBitmap(640, 400, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var pixel = new byte[4];
+            bitmap.CopyPixels(new Int32Rect(x, 190, 1, 1), pixel, 4, 0);
+            if (clear ? pixel[3] > 20 : pixel[3] < 245)
+                throw new InvalidOperationException($"Unexpected opacity on {key} at x={x}: {pixel[3]}.");
         }
     }
 

@@ -1,12 +1,14 @@
-# Flare Fireplace Quotes v1.74.0
+# Flare Fireplace Quotes v1.74.1
 
 Windows WPF application for turning fireplace quote requests into priced PDFs, reviewed specification links, and Gmail drafts.
 
 ## Release highlights
 
+v1.74.1 puts a compact request bar above a wider selector. Use Paste request or Ctrl+V in the box to fill a blank quote. Switch to Side by side to keep the request open while choosing options. Recent quotes and Clear quote stay in the toolbar. Project and customer fields are below the fireplace options. The style picker, current fireplace summary and Review links show clear glass.
+
 v1.74.0 opens the style cards on new quotes. Choose a family and style, then select a width and glass height. The selector shows the catalog SKU and base MSRP for one unit. Generate preview calculates the quote with quantities, options, media and discounts.
 
-Paste a request into the empty Customer request box on a blank quote to fill recognized details automatically. Use Show request to review the source. If work is already in progress, use Auto-fill or press Ctrl+Enter in the request box to apply the text deliberately. Typing a model code still works.
+Paste a request into the empty request box on a blank quote to fill recognized details automatically. Use Show request to review the source. If work is already in progress, use Auto-fill or press Ctrl+Enter in the request box to apply the text deliberately. Typing a model code still works.
 
 v1.73.0 expands the visual picker to six fireplace families, groups features and media, shows the active fireplace on the quote, and simplifies link review. A successful Auto-fill can hide the original request and Show request restores it. Workbook parsing reuses column information and formatted values. Old preview cleanup runs after the window loads.
 
@@ -52,7 +54,7 @@ checked-in 45% aggregate line-coverage floor across production assemblies.
 Run these commands from the repository root after the validation commands pass:
 
 ```powershell
-$releaseVersion = "1.74.0"
+$releaseVersion = "1.74.1"
 $publishDir = Join-Path (Get-Location) "FlareQuotes.App\bin\Release\net10.0-windows\win-x64\publish"
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 
@@ -68,7 +70,7 @@ If Inno Setup is installed elsewhere, replace `$iscc` with the full path to `ISC
 
 Deliver updates through the app's startup update prompt. Publish the versioned GitHub release and signed update feed, then verify that the previous installed version detects the update. Do not provide standalone installer downloads as the normal update handoff.
 
-Publish only from a clean, passing commit tagged `v1.74.0`, matching `Directory.Build.props`. The tag-driven GitHub
+Publish only from a clean, passing commit tagged `v1.74.1`, matching `Directory.Build.props`. The tag-driven GitHub
 workflow performs formatting, tests, rendered Windows UI checks, packaging, manifest signing, and installer hash
 verification before publishing. CodeQL continues independently on source changes. The updater metadata points to
 that exact versioned installer and records its exact size and SHA-256.
