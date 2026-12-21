@@ -1,8 +1,10 @@
-# Flare Fireplace Quotes v1.75.1
+# Flare Fireplace Quotes v1.75.2
 
 Windows WPF application for turning fireplace quote requests into priced PDFs, reviewed specification links, and Gmail drafts.
 
 ## Release highlights
+
+v1.75.2 repairs Large fireplace links in Review links, emails and PDFs. RC120R keeps its quote code and opens the published RC120 documents. All four Large styles include CAD drawings and the Large installation manual. Additional files appear where published for that configuration. Reopen and regenerate older quotes to use the corrected links.
 
 v1.75.1 opens new quotes in **Manual**. Enter the project and customer above the fireplace selector. Switch to **Auto** to paste a request above the same fields. A successful import opens Manual for review. Use **Compare** to keep the request beside or above the selector. Switching views keeps the request, quote and Undo intact.
 
@@ -64,7 +66,7 @@ checked-in 45% aggregate line-coverage floor across production assemblies.
 Run these commands from the repository root after the validation commands pass:
 
 ```powershell
-$releaseVersion = "1.75.1"
+$releaseVersion = "1.75.2"
 $publishDir = Join-Path (Get-Location) "FlareQuotes.App\bin\Release\net10.0-windows\win-x64\publish"
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 
@@ -80,7 +82,7 @@ If Inno Setup is installed elsewhere, replace `$iscc` with the full path to `ISC
 
 Deliver updates through the app's startup update prompt. Publish the versioned GitHub release and signed update feed, then verify that the previous installed version detects the update. Do not provide standalone installer downloads as the normal update handoff.
 
-Publish only from a clean, passing commit tagged `v1.75.1`, matching `Directory.Build.props`. The tag-driven GitHub
+Publish only from a clean, passing commit tagged `v1.75.2`, matching `Directory.Build.props`. The tag-driven GitHub
 workflow performs formatting, tests, rendered Windows UI checks, packaging, manifest signing, and installer hash
 verification before publishing. CodeQL continues independently on source changes. The updater metadata points to
 that exact versioned installer and records its exact size and SHA-256.

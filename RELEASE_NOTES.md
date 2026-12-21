@@ -1,3 +1,10 @@
+# 1.75.2
+
+- Open the correct product sheet, dimensions, three-part specification, CAD drawing and installation manual for each Large fireplace, including RC120R.
+- Review framing and SketchUp links where published for the selected configuration. Missing workbook documents now share one Download Center link.
+- Use the corrected Right Corner 70H CAD, Front Facing Passage SketchUp, Front Facing 25EH specification and Double Corner 30H Revit files.
+- Reopen a saved quote to repair known generated links. Regenerate older PDFs and drafts to include the fixes.
+
 # 1.75.1
 
 - Start in Manual to enter project and customer details above the fireplace selector.

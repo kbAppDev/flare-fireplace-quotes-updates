@@ -139,6 +139,8 @@ public sealed partial class MainViewModel
         row.IsEditing = false;
         row.ValidationMessage = string.Empty;
         SpecLinkValidationMessage = string.Empty;
+        if (row.SourceLink is { Status: RetiredLargeResource } retired)
+            SpecLinks.Remove(retired);
         StatusMessage = "Link edit canceled.";
         NotifySpecEditState();
     }
