@@ -105,11 +105,13 @@ public sealed partial class MainViewModelUiRefreshTests
         var photo = Path.GetTempFileName();
         try
         {
+            vm.BuilderView = QuoteBuilderView.Request;
             vm.Email = "before@example.com";
             vm.ManualUrlValue = "https://flarefireplaces.com/guide.pdf";
             vm.FireplacePhotoPaths.Add(photo);
             vm.RecallQuoteCommand.Execute(new MainViewModel.LastQuoteSnapshot { Email = "other@example.com" });
 
+            Assert.Equal(QuoteBuilderView.Selector, vm.BuilderView);
             Assert.Equal("other@example.com", vm.Email);
             Assert.Empty(vm.FireplacePhotoPaths);
             Assert.Empty(vm.ManualUrlValue);
@@ -119,6 +121,7 @@ public sealed partial class MainViewModelUiRefreshTests
             vm.WorkflowStage = QuoteWorkflowStage.Review;
             Assert.True(vm.CanUndoQuote);
             vm.UndoQuoteCommand.Execute(null);
+            Assert.Equal(QuoteBuilderView.Request, vm.BuilderView);
             Assert.Equal("before@example.com", vm.Email);
             Assert.Equal("https://flarefireplaces.com/guide.pdf", vm.ManualUrlValue);
             Assert.Equal(photo, Assert.Single(vm.FireplacePhotoPaths));
@@ -133,6 +136,7 @@ public sealed partial class MainViewModelUiRefreshTests
     public async Task UndoAutoFillRestoresHandEnteredDetailsAndOriginalRequest()
     {
         var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.BuilderView = QuoteBuilderView.Request;
         vm.ProjectName = "Original";
         vm.Model = "Front Facing";
         vm.Size = "60";
@@ -168,13 +172,46 @@ public sealed partial class MainViewModelUiRefreshTests
 
         vm.RecallQuoteCommand.Execute(new MainViewModel.LastQuoteSnapshot { Email = "other@example.com" });
         Assert.True(vm.CanUndoQuote);
+        vm.BuilderView = QuoteBuilderView.Compact;
         typeof(MainViewModel).GetMethod("ClearQuoteAfterSuccessfulEmail", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(vm, null);
+        Assert.Equal(QuoteBuilderView.Selector, vm.BuilderView);
         Assert.False(vm.UndoQuoteCommand.CanExecute(null));
         vm.UndoQuoteCommand.Execute(null);
         Assert.Empty(vm.ProjectName);
         Assert.Empty(vm.Email);
         Assert.Empty(vm.GetTextMessageContext().ClientName);
+    }
+
+    [Fact]
+    public async Task RecoveryOfUnappliedRequestOpensAutoWithoutApplyingIt()
+    {
+        var folder = Directory.CreateTempSubdirectory("quote-pending-");
+        var path = Path.Join(folder.FullName, "unfinished.json.dpapi");
+        var initialize = typeof(MainViewModel).GetMethod("InitializeAutosaveForTesting",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var original = CreateViewModel();
+        var restored = CreateViewModel();
+        try
+        {
+            initialize.Invoke(original, [path]);
+            original.BuilderView = QuoteBuilderView.Request;
+            original.ClientName = "Casey Smith";
+            original.RawRequest = "Model: DVFF60H";
+            await original.FlushAutosaveAsync();
+            initialize.Invoke(restored, [path]);
+            Assert.Equal(QuoteBuilderView.Request, restored.BuilderView);
+            Assert.Equal(original.ClientName, restored.ClientName);
+            Assert.Equal(original.RawRequest, restored.RawRequest);
+            Assert.Empty(restored.Model);
+            Assert.False(restored.CanGeneratePreview);
+        }
+        finally
+        {
+            original.ClearUnfinishedQuote();
+            restored.ClearUnfinishedQuote();
+            folder.Delete(recursive: true);
+        }
     }
 
     [Fact]

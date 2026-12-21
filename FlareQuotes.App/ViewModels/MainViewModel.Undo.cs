@@ -6,7 +6,7 @@ public sealed partial class MainViewModel
 {
     // Keep one recovery point in this window only. Neither quote history nor autosave
     // should ever retain cleared customer details just to support Undo.
-    private sealed record QuoteUndoState(UnfinishedQuoteState Quote, bool RequestCollapsed, bool SideBySide,
+    private sealed record QuoteUndoState(UnfinishedQuoteState Quote, QuoteBuilderView View,
         bool PickerOpen, StyleGroup Group);
 
     private QuoteUndoState? _quoteUndo;
@@ -40,7 +40,7 @@ public sealed partial class MainViewModel
     {
         var state = CaptureUnfinishedQuoteState();
         return HasUnfinishedQuoteContent(state)
-            ? new QuoteUndoState(state, IsRequestCollapsed, IsRequestSideBySide, IsStylePickerOpen, SelectedStyleGroup)
+            ? new QuoteUndoState(state, BuilderView, IsStylePickerOpen, SelectedStyleGroup)
             : null;
     }
 
@@ -69,8 +69,7 @@ public sealed partial class MainViewModel
         _useCompletedQuoteForMessages = false;
         var missingPhotos = RestoreUnfinishedQuoteState(previous.Quote);
         ResetImportTracking();
-        IsRequestCollapsed = previous.RequestCollapsed;
-        IsRequestSideBySide = previous.SideBySide;
+        BuilderView = previous.View;
         IsStylePickerOpen = previous.PickerOpen;
         SelectedStyleGroup = previous.Group;
         StatusMessage = missingPhotos == 0

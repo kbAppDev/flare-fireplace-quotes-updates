@@ -344,7 +344,8 @@ public sealed partial class MainViewModelUiRefreshTests
     {
         var vm = CreateViewModel(new DefaultQuoteRequestParser());
         Assert.True(vm.IsStylePickerOpen);
-        Assert.False(vm.IsRequestCollapsed);
+        Assert.True(vm.IsRequestCollapsed);
+        Assert.True(vm.ShowSelector);
 
         vm.Model = "VFRC50H";
         Assert.False(vm.IsStylePickerOpen);
@@ -353,7 +354,9 @@ public sealed partial class MainViewModelUiRefreshTests
         Assert.False(vm.HasSelectedStyle);
 
         var saved = Assert.Single(vm.Fireplaces);
+        vm.BuilderView = QuoteBuilderView.Request;
         vm.EditFireplaceCommand.Execute(saved);
+        Assert.Equal(QuoteBuilderView.Selector, vm.BuilderView);
         Assert.False(vm.IsStylePickerOpen);
         Assert.Equal("Vent Free", vm.SelectedStyleGroup.Name);
         vm.ClearCurrentFireplaceCommand.Execute(null);
@@ -583,6 +586,106 @@ public sealed partial class MainViewModelUiRefreshTests
         Assert.Equal(expectedCode, Assert.Single(vm.Fireplaces).Model);
     }
 
+    [Theory]
+    [InlineData(QuoteBuilderView.Request, QuoteBuilderView.Selector)]
+    [InlineData(QuoteBuilderView.SideBySide, QuoteBuilderView.SideBySide)]
+    [InlineData(QuoteBuilderView.Compact, QuoteBuilderView.Compact)]
+    public async Task PastingKeepsExplicitComparisonLayoutsAndUndoRestoresTheOriginalView(
+        QuoteBuilderView before, QuoteBuilderView after)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.BuilderView = before;
+        vm.RawRequest = "Model: DVFF60H\nLocation: Kitchen";
+        await vm.AutoFillNewPasteAsync();
+
+        Assert.Equal(after, vm.BuilderView);
+        Assert.True(vm.ShowSelector);
+        Assert.Equal("60", vm.Size);
+        Assert.Equal("Kitchen", vm.FireplaceLocation);
+
+        vm.BuilderView = QuoteBuilderView.Selector;
+        vm.BuilderView = QuoteBuilderView.Request;
+        Assert.True(vm.CanUndoQuote);
+        vm.UndoQuoteCommand.Execute(null);
+        Assert.Equal(before, vm.BuilderView);
+        Assert.Empty(vm.Model);
+        Assert.Contains("DVFF60H", vm.RawRequest, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(QuoteBuilderView.Request)]
+    [InlineData(QuoteBuilderView.SideBySide)]
+    [InlineData(QuoteBuilderView.Compact)]
+    public async Task ConflictingPasteKeepsTheRequestVisibleForReview(QuoteBuilderView view)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.BuilderView = view;
+        vm.RawRequest = "Model: DVFF60H\nWidth: 70";
+        await vm.AutoFillNewPasteAsync();
+
+        Assert.Equal(view, vm.BuilderView);
+        Assert.False(vm.IsRequestCollapsed);
+        Assert.NotEmpty(vm.ImportNotice);
+        Assert.Empty(vm.Model);
+        Assert.False(vm.CanGeneratePreview);
+    }
+
+    [Fact]
+    public async Task CustomerEnteredFirstWaitsForDeliberateAutoFillAndKeepsOmittedFields()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.ProjectName = "Garden House";
+        vm.ClientName = "Casey Smith";
+        vm.Email = "casey@example.com";
+        vm.BuilderView = QuoteBuilderView.Request;
+        vm.RawRequest = "Model: DVFF60H\nLocation: Kitchen";
+        await vm.AutoFillNewPasteAsync();
+
+        Assert.True(vm.IsAutoView);
+        Assert.False(vm.ShowSelector);
+        Assert.Empty(vm.Model);
+        Assert.Contains("Ctrl+Enter", vm.RequestHint, StringComparison.Ordinal);
+        Assert.Contains("Auto-fill", vm.RequestHint, StringComparison.Ordinal);
+
+        await vm.AutoFillCommand.ExecuteAsync(null);
+        Assert.Equal(QuoteBuilderView.Selector, vm.BuilderView);
+        Assert.Equal("Front Facing", vm.SelectedStyleName);
+        Assert.Equal("Garden House", vm.ProjectName);
+        Assert.Equal("Casey Smith", vm.ClientName);
+        Assert.Equal("casey@example.com", vm.Email);
+    }
+
+    [Fact]
+    public void SwitchingViewsRaisesLayoutNotificationsAndKeepsBothEditorsIntact()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.Model = "Front Facing";
+        vm.RawRequest = "In progress";
+        var changes = new List<string?>();
+        vm.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+
+        vm.IsRequestCollapsed = false;
+        Assert.Equal(QuoteBuilderView.Request, vm.BuilderView);
+        Assert.True(vm.IsAutoView);
+        Assert.False(vm.ShowSelector);
+        Assert.Contains(nameof(vm.IsAutoView), changes);
+        Assert.Contains(nameof(vm.ShowSelector), changes);
+        Assert.Contains(nameof(vm.IsRequestCollapsed), changes);
+        Assert.Contains(nameof(vm.BuilderView), changes);
+
+        vm.IsRequestSideBySide = true;
+        Assert.Contains(nameof(vm.IsRequestSideBySide), changes);
+        Assert.Equal(QuoteBuilderView.SideBySide, vm.BuilderView);
+        vm.IsRequestSideBySide = false;
+        Assert.Equal(QuoteBuilderView.Compact, vm.BuilderView);
+        Assert.True(vm.ShowSelector);
+        Assert.False(vm.IsAutoView);
+        vm.IsRequestCollapsed = true;
+        Assert.Equal(QuoteBuilderView.Selector, vm.BuilderView);
+        Assert.Equal("In progress", vm.RawRequest);
+        Assert.Equal("Front Facing", vm.Model);
+    }
+
     [Fact]
     public async Task SideBySideKeepsRequestAfterPasteAndSwitchingLayoutsPreservesTheQuote()
     {
@@ -608,7 +711,8 @@ public sealed partial class MainViewModelUiRefreshTests
         vm.IsRequestSideBySide = true;
         vm.ClearCommand.Execute(null);
         Assert.False(vm.IsRequestSideBySide);
-        Assert.False(vm.IsRequestCollapsed);
+        Assert.True(vm.IsRequestCollapsed);
+        Assert.Equal(QuoteBuilderView.Selector, vm.BuilderView);
         Assert.Empty(vm.RequestHint);
         Assert.Empty(vm.RawRequest);
     }
@@ -671,7 +775,7 @@ public sealed partial class MainViewModelUiRefreshTests
         vm.ClearCommand.Execute(null);
         Assert.True(vm.IsQuoteEmpty);
         Assert.False(vm.ShowDiscountTerms);
-        Assert.False(vm.IsRequestCollapsed);
+        Assert.True(vm.IsRequestCollapsed);
         Assert.Equal("0", vm.FireplaceCountText);
     }
 

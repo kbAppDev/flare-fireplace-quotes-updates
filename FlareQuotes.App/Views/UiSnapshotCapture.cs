@@ -176,8 +176,8 @@ internal static class UiSnapshotCapture
             viewModel.WorkflowStage = QuoteWorkflowStage.Review;
             if (viewModel.RawRequest.Length > 0)
                 throw new InvalidOperationException("Clear should leave the request box empty.");
-            if (!viewModel.IsStylePickerOpen || viewModel.IsRequestCollapsed)
-                throw new InvalidOperationException("New quotes must show both the style cards and the request box.");
+            if (!viewModel.IsStylePickerOpen || !viewModel.IsRequestCollapsed)
+                throw new InvalidOperationException("New quotes must start in Manual with the style cards visible.");
             ArrangeAtSize(mainFrame, 1480, 920);
             var picker = renderWindow.IndoorStylePicker;
             var fourSidedButton = FindVisualElements<Button>(picker)
@@ -194,15 +194,24 @@ internal static class UiSnapshotCapture
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "style-picker-light.png"));
             ApplySnapshotTheme(renderWindow, dark: true);
             ArrangeAtSize(mainFrame, 1180, 760);
-            ValidateRequestBar(renderWindow, mainFrame, empty: true);
+            ValidateManualView(renderWindow, mainFrame);
             ValidateIndoorCardRow(picker, builder, mainFrame);
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-picker-minimum.png"));
-            viewModel.IsRequestSideBySide = true;
+            renderWindow.AutoTab.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
+            mainFrame.UpdateLayout();
+            ValidateAutoView(renderWindow, mainFrame, empty: true);
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "auto-empty.png"));
+            renderWindow.StackedItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            mainFrame.UpdateLayout();
+            ValidateRequestBar(renderWindow, mainFrame, empty: true);
+            AssertSectionOrder(renderWindow, mainFrame);
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "stacked-empty.png"));
+            renderWindow.SideBySideItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             mainFrame.UpdateLayout();
             if (VisualBounds(fourSidedButton, mainFrame).Top <= VisualBounds(FindVisualElements<Button>(picker).First(), mainFrame).Top)
                 throw new InvalidOperationException("Side-by-side cards must wrap in the narrower editor.");
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "style-picker-beside-request.png"));
-            viewModel.IsRequestSideBySide = false;
+            renderWindow.ManualTab.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
             mainFrame.UpdateLayout();
             viewModel.ProjectName = "Lakeview Renovation";
             viewModel.FireplaceLocation = "Great Room";
@@ -237,6 +246,8 @@ internal static class UiSnapshotCapture
             viewModel.ClearCommand.Execute(null);
             mainFrame.UpdateLayout();
             const string requestText = "Model: DVFS70EH\r\nLocation: Great Room\r\nPassive Double Glass and Summit Burner\r\nPremium Media: Birchwood";
+            renderWindow.AutoTab.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
+            mainFrame.UpdateLayout();
             var requestBox = renderWindow.RequestTextBox;
             requestBox.RaiseEvent(new DataObjectPastingEventArgs(new DataObject(DataFormats.UnicodeText, requestText),
                 false, DataFormats.UnicodeText));
@@ -271,20 +282,28 @@ internal static class UiSnapshotCapture
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "selection-chips-light.png"));
             ApplySnapshotTheme(renderWindow, dark: true);
             ArrangeAtSize(mainFrame, 1180, 760);
-            renderWindow.RequestToggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
+            renderWindow.AutoTab.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
             mainFrame.UpdateLayout();
             if (viewModel.IsRequestCollapsed || requestBox.Text != requestText ||
                 !ReferenceEquals(renderWindow.AutoFillRequestButton.Command, viewModel.AutoFillCommand))
                 throw new InvalidOperationException("Show request did not restore the pasted text and Auto-fill command.");
-            ValidateRequestBar(renderWindow, mainFrame, empty: false);
+            ValidateAutoView(renderWindow, mainFrame, empty: false);
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "request-restored-minimum.png"));
-            renderWindow.SideBySideToggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+            renderWindow.StackedItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            mainFrame.UpdateLayout();
+            ValidateRequestBar(renderWindow, mainFrame, empty: false);
+            AssertSectionOrder(renderWindow, mainFrame);
+            renderWindow.SideBySideItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             mainFrame.UpdateLayout();
             if (!viewModel.IsRequestSideBySide || requestBox.Text != requestText || requestBox.ActualHeight < 400 ||
                 VisualBounds(renderWindow.RequestPane, mainFrame).Right > VisualBounds(builder, mainFrame).Left)
                 throw new InvalidOperationException("Side-by-side view must keep the full request beside the quote.");
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "request-beside-quote.png"));
-            renderWindow.SideBySideToggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
+            renderWindow.ManualTab.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
+            mainFrame.UpdateLayout();
+            ValidateManualView(renderWindow, mainFrame);
+            if (requestBox.Text != requestText || viewModel.SelectedFeatures.Count != 2 || !viewModel.CanUndoQuote)
+                throw new InvalidOperationException("Switching views changed the quote, source text or Undo.");
             mainFrame.UpdateLayout();
             viewModel.AddFireplaceCommand.Execute(null);
             await viewModel.NextToSpecLinksCommand.ExecuteAsync(null);
@@ -687,7 +706,7 @@ internal static class UiSnapshotCapture
     private static object ValidateMainWindow(MainWindow window, FrameworkElement root, MainViewModel viewModel,
                                              bool expectedDarkTheme = true)
     {
-        ValidateRequestBar(window, root, empty: false);
+        ValidateManualView(window, root);
         AssertWithinRoot(window.QuoteWorkspacePane, root, nameof(window.QuoteWorkspacePane));
         AssertWithinRoot(window.FireplaceSummaryPane, root, nameof(window.FireplaceSummaryPane));
         AssertWithinRoot(window.GeneratePreviewButton, root, nameof(window.GeneratePreviewButton));
@@ -773,7 +792,7 @@ internal static class UiSnapshotCapture
 
     private static object ValidateMinimumMainWindow(MainWindow window, FrameworkElement root)
     {
-        ValidateRequestBar(window, root, empty: false);
+        ValidateManualView(window, root);
         AssertWithinRoot(window.QuoteWorkspacePane, root, nameof(window.QuoteWorkspacePane));
         AssertWithinRoot(window.FireplaceSummaryPane, root, nameof(window.FireplaceSummaryPane));
         AssertWithinRoot(window.GeneratePreviewButton, root, nameof(window.GeneratePreviewButton));
@@ -1099,6 +1118,36 @@ internal static class UiSnapshotCapture
         }
     }
 
+    private static void AssertSectionOrder(MainWindow window, FrameworkElement root)
+    {
+        var project = VisualBounds(window.ProjectFields, root);
+        AssertWithinRoot(window.ProjectFields, root, "Project and customer");
+        if (window.RequestPane.Visibility == Visibility.Visible && VisualBounds(window.RequestPane, root).Bottom > project.Top)
+            throw new InvalidOperationException("Project details must follow the request editor.");
+        if (window.FireplaceEditor.Visibility == Visibility.Visible && VisualBounds(window.FireplaceEditor, root).Top < project.Bottom)
+            throw new InvalidOperationException("Project details must precede the fireplace editor.");
+    }
+
+    private static void ValidateManualView(MainWindow window, FrameworkElement root)
+    {
+        if (window.ManualTab.IsChecked != true || window.AutoTab.IsChecked == true ||
+            window.RequestPane.Visibility != Visibility.Collapsed || window.FireplaceEditor.Visibility != Visibility.Visible)
+            throw new InvalidOperationException("Manual must show the selector and hide the request.");
+        AssertWithinRoot(window.ManualTab, root, "Manual tab");
+        AssertWithinRoot(window.AutoTab, root, "Auto tab");
+        AssertWithinRoot(window.CompareButton, root, "Compare layouts");
+        AssertSectionOrder(window, root);
+    }
+
+    private static void ValidateAutoView(MainWindow window, FrameworkElement root, bool empty)
+    {
+        if (window.AutoTab.IsChecked != true || window.ManualTab.IsChecked == true ||
+            window.FireplaceEditor.Visibility != Visibility.Collapsed)
+            throw new InvalidOperationException("Auto must focus on the request without the selector.");
+        ValidateRequestBar(window, root, empty);
+        AssertSectionOrder(window, root);
+    }
+
     private static void ValidateRequestBar(MainWindow window, FrameworkElement root, bool empty)
     {
         var pane = window.RequestPane;
@@ -1112,7 +1161,10 @@ internal static class UiSnapshotCapture
         AssertWithinRoot(pane, root, nameof(window.RequestPane));
         AssertWithinViewport(pane, workspace, root, "Request bar within quote workspace");
         AssertRange(pane.ActualWidth, workspace.ActualWidth - 40, workspace.ActualWidth - 28, "Request bar width");
-        AssertRange(pane.ActualHeight, 36, empty ? 48 : 152, "Request bar height");
+        if (window.AutoTab.IsChecked == true)
+            AssertRange(window.RequestTextBox.ActualHeight, 220, root.ActualHeight, "Auto request editor height");
+        else
+            AssertRange(pane.ActualHeight, 36, empty ? 48 : 152, "Request bar height");
         AssertWithinRoot(action, root, action.Name);
         AssertWithinViewport(action, pane, root, action.Name);
         AssertWithinRoot(window.RequestTextBox, root, nameof(window.RequestTextBox));

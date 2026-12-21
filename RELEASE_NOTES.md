@@ -1,3 +1,9 @@
+# 1.75.1
+
+- Start in Manual to enter project and customer details above the fireplace selector.
+- Choose Auto or press Ctrl+R to paste a quote request. A successful auto-fill takes you back to Manual for review.
+- Switch tabs without losing your request or selections. Compare keeps both views open side by side or with the request above the selector.
+
 # 1.75.0
 
 - Auto-fill recognizes exclusions, quantities and separate rooms. Conflicting requests stay open for review. Applying a follow-up keeps omitted details and compatible selections.

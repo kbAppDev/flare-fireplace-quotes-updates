@@ -83,7 +83,11 @@ public sealed partial class MainViewModel
                        !string.IsNullOrWhiteSpace(CustomLeadTime) ||
                        HasUnfinishedQuoteContent(previous.Quote, includeRequest: false);
         if (automatic && existing)
+        {
+            // Keep the request and its explicit Auto-fill hint visible without replacing existing details.
+            IsRequestCollapsed = false;
             return;
+        }
 
         var analysis = QuoteRequestAnalyzer.Analyze(RawRequest, _parser);
         var batch = analysis.Units.Count > 1;
@@ -133,7 +137,7 @@ public sealed partial class MainViewModel
         }
         if (!batch && automatic && string.IsNullOrWhiteSpace(model))
         {
-            ReviewImport("No supported fireplace recognized. Check the request or choose a style below.", true);
+            ReviewImport("No supported fireplace recognized. Check the request or switch to Manual to choose a style.", true);
             return;
         }
         if (existing && first.HasExclusions &&
@@ -201,7 +205,8 @@ public sealed partial class MainViewModel
             ReviewImport(ModelPricingIssue);
             return;
         }
-        IsRequestCollapsed = !IsRequestSideBySide && imported.Count > 0;
+        if (imported.Count > 0 && BuilderView == QuoteBuilderView.Request)
+            BuilderView = QuoteBuilderView.Selector;
         StatusMessage = batch ? $"Added {analysis.Units.Count} fireplaces. Review each room before previewing."
                               : "Auto-fill complete. Manual selections remain available.";
     }

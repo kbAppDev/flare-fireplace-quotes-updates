@@ -1,6 +1,6 @@
 # Flare Fireplace Quotes Source of Truth
 
-Version: **1.75.0** (Safer request import and guided quote review)
+Version: **1.75.1** (Manual and Auto quote entry)
 
 Repository: `kbAppDev/flare-fireplace-quotes-updates`
 
@@ -26,6 +26,8 @@ THIRD-PARTY-NOTICES.md
 The pinned `flare-quotes-v2-latest.json` file is mandatory-signed updater metadata. The automated workflow creates it
 from the final installer's exact version, release URL, byte size, and SHA-256, verifies the signature and assets in
 a draft release, and only then publishes. The v1 file remains solely to bootstrap existing v1.6.8 installations.
+
+v1.75.1 gives the builder Manual and Auto tabs with shared project and customer fields. Manual puts project details above the fireplace selector. Auto places the request first. Compare provides side-by-side and stacked layouts. Ctrl+V on a blank quote outside an editable field opens the same paste handler. Existing quote details still require explicit Auto-fill. Recovered request text stays editable until the user chooses to apply it.
 
 v1.75.0 routes automatic and explicit imports through QuoteRequestAnalyzer. Automatic import requires an empty quote. Distinct, named, complete rooms can be imported as a group. Conflicts and incomplete groups need review. Explicit single-fireplace imports merge supplied information into the editor. Preview and link review include advisory checks with direct navigation. Existing pricing, draft restrictions and supported manual workflows remain in place.
 

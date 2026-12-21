@@ -79,9 +79,13 @@ public partial class MainWindow : Window
         if (await UiSnapshotCapture.TryCaptureAsync())
             return;
 #endif
-        if (DataContext is MainViewModel { IsQuoteEmpty: true, IsRequestCollapsed: false, RawRequest.Length: 0 } &&
-            Keyboard.FocusedElement is not TextBox)
-            RequestTextBox.Focus();
+        if (DataContext is MainViewModel vm && Keyboard.FocusedElement is not TextBox)
+        {
+            if (vm.IsAutoView)
+                RequestTextBox.Focus();
+            else if (vm.IsQuoteEmpty)
+                ManualTab.Focus();
+        }
         _ = Task.Run(MainViewModel.CleanOldTemporaryQuotePdfs);
         await TryLoadPdfPreviewAsync();
         _ = Dispatcher.InvokeAsync(async () => await CheckForUpdatesOnStartupAsync(),
@@ -111,7 +115,7 @@ public partial class MainWindow : Window
             return;
         var showingNotice = e.PropertyName == nameof(MainViewModel.ImportNotice) && vm.ImportNotice.Length > 0;
         var showingPicker = e.PropertyName == nameof(MainViewModel.IsQuoteEmpty) && vm.IsQuoteEmpty && vm.IsStylePickerOpen;
-        if (showingNotice || showingPicker)
+        if (showingNotice || showingPicker || e.PropertyName == nameof(MainViewModel.BuilderView))
             BuilderScroll.ScrollToHome();
         if (e.PropertyName is nameof(MainViewModel.PickerSummary) or nameof(MainViewModel.ActivePriceBookLabel))
             _ = RefreshPickerPriceAsync(vm);
