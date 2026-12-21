@@ -624,6 +624,22 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             var type = input.Type == FireplaceType.Unknown ? DetectType(inputModel, inputSize) : input.Type;
             if (type == FireplaceType.Traditional)
                 inputSize = FirstNonBlank(inputSize, SizeDigitsFromModelCode(inputModel));
+            // Warehouse SKUs can arrive without a separate width in a recalled or pasted quote.
+            if (type is FireplaceType.Large or FireplaceType.Indoor || input.Type == FireplaceType.Unknown)
+            {
+                if (LargeFireplaceResources.TryResolve(inputModel, inputSize, inputGlassHeight, out var large))
+                {
+                    large.FireplaceLocation = input.FireplaceLocation?.Trim() ?? string.Empty;
+                    results.Add(large);
+                    continue;
+                }
+                if (type == FireplaceType.Large)
+                {
+                    results.Add(new ResourceLinkSet { ModelNumber = inputModel, FireplaceLocation = input.FireplaceLocation?.Trim() ?? string.Empty });
+                    continue;
+                }
+            }
+
             // Outdoor Kit type promotion
             type = ApplyIndoorOutdoorSeeThroughForOutdoorKit(type, inputModel, input.Features);
             PriceRow? linkRow = null;
@@ -636,7 +652,6 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                 linkRow = FindOutdoorResourceRow(outdoorResources, type, inputModel, inputSize, inputGlassHeight);
             }
 
-            linkRow ??= TryGetLargeResourceRow(type, inputModel, inputSize, inputGlassHeight);
             if (linkRow is null)
             {
                 workbook ??= await LoadResourceWorkbookAsync(pricingPath, cancellationToken).ConfigureAwait(false);
@@ -691,8 +706,14 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                               : col == "Product Sheet" && !string.IsNullOrWhiteSpace(bonfireProductSheet)
                                   ? bonfireProductSheet
                               : linkRow is not null ? ResourceUrl(linkRow, col) : string.Empty;
-                set.Links[col] = string.IsNullOrWhiteSpace(url) ? fallback : url;
-                set.Sources[col] = string.IsNullOrWhiteSpace(url) ? "fallback" : "specific";
+                url = PublishedResourceLinks.Correct(modelNumber, col, url);
+                var missing = string.IsNullOrWhiteSpace(url);
+                var target = missing ? fallback : url;
+                // A download page is useful once per fireplace, never as a named file.
+                var directory = PublishedResourceLinks.IsDirectory(target);
+                var label = directory ? PublishedResourceLinks.CenterLabel : col;
+                set.Links[label] = target;
+                set.Sources[label] = missing || directory ? "fallback" : "specific";
             }
 
             results.Add(set);
@@ -2411,93 +2432,6 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
 
     private static string NormalizeOutdoorResourceKey(string? value) => Compact(value);
 
-    private static PriceRow? TryGetLargeResourceRow(FireplaceType type, string model, string size, string glassHeight)
-    {
-        // block invalid Large See Through large resource row
-        if (IsInvalidLargeSeeThroughModel(model, size))
-            return null;
-        if (type != FireplaceType.Large)
-            return null;
-
-        var digits = Digits(size);
-        if (string.IsNullOrWhiteSpace(digits))
-            return null;
-
-        var style = LargeResourceStyleCode(model);
-        if (string.IsNullOrWhiteSpace(style))
-            return null;
-
-        var suffix = LargeResourceGlassSuffix(model, glassHeight);
-        var modelCompact = $"{style}{digits}{suffix}";
-        var modelDash = string.IsNullOrWhiteSpace(suffix) ? $"{style}-{digits}" : $"{style}-{digits}-{suffix}";
-
-        var folder = style;
-        var root = $"https://flarefireplaces.com/wp-content/uploads/Data/{folder}/";
-        var framingStyle = string.IsNullOrWhiteSpace(suffix) ? style : $"{style}{suffix}";
-        var ventCount = LargeResourceVentCount(digits);
-
-        var row = new PriceRow
-        {
-            SheetName = "Large Generated Resource Links",
-            Sku = modelCompact,
-            PartName = modelDash,
-            Description = $"Large {modelDash} resource links"
-        };
-
-        row.RawValues["Model #"] = modelCompact;
-        row.RawValues["Model"] = modelDash;
-        row.RawValues["3-Part Spec"] = $"{root}ThreePartSpec{modelCompact}.docx";
-        row.RawValues["Product Sheet"] = $"{root}specs-{modelCompact}.pdf";
-        row.RawValues["Dimensions"] = $"{root}dimensions-{modelCompact}.pdf";
-        row.RawValues["Dimension File"] = $"{root}dimensions-{modelCompact}.pdf";
-        row.RawValues["Wood Framing"] = $"{root}framing-{framingStyle}-Large-{ventCount}-wood.pdf";
-        row.RawValues["Metal Framing"] = $"{root}framing-{framingStyle}-Large-{ventCount}-metal.pdf";
-
-        // Not currently displayed for Large emails, but keep these available if Large ResourceColumns expand later.
-        row.RawValues["CAD"] = $"{root}CAD-{modelCompact}.DWG";
-        row.RawValues["SketchUp"] = $"{root}{modelDash}.skp";
-
-        return row;
-    }
-
-    private static string LargeResourceStyleCode(string model)
-    {
-        var compact = Regex.Replace(model ?? string.Empty, @"[^A-Za-z0-9]", string.Empty).ToUpperInvariant();
-        var normalized = Normalize(model ?? string.Empty);
-
-        if (compact.StartsWith("ST") || normalized.Contains("see through") || normalized.Contains("see-through"))
-            return "ST";
-        if (compact.StartsWith("LC") || normalized.Contains("left corner"))
-            return "LC";
-        if (compact.StartsWith("RC") || normalized.Contains("right corner"))
-            return "RC";
-        if (compact.StartsWith("DC") || normalized.Contains("double corner"))
-            return "DC";
-        return "FF";
-    }
-
-    private static string LargeResourceGlassSuffix(string model, string glassHeight)
-    {
-        var effectiveHeight = EffectiveGlassHeight(glassHeight, model);
-        var suffix = GlassSuffix(effectiveHeight);
-
-        if (!string.IsNullOrWhiteSpace(suffix))
-            return suffix.Equals("EH", StringComparison.OrdinalIgnoreCase) ? "H" : suffix;
-
-        var compact = Regex.Replace(model ?? string.Empty, @"[^A-Za-z0-9]", string.Empty).ToUpperInvariant();
-        return Regex.IsMatch(compact, @"(?:FF|ST|LC|RC|DC)\d{2,3}H$") ? "H" : string.Empty;
-    }
-
-    private static int LargeResourceVentCount(string sizeDigits)
-    {
-        return sizeDigits switch
-        {
-            "180" or "210" or "240" or "300" => 3,
-            "280" or "320" or "400" => 4,
-            "340" => 5,
-            _ => 2
-        };
-    }
     private static PriceRow? FindResourceRow(PriceBookWorkbook wb, FireplaceType type, string model, string size,
                                              string glassHeight)
     {
@@ -2843,7 +2777,6 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
         FireplaceType.Outdoor or FireplaceType.OutdoorSeeThrough or
             FireplaceType.IndoorOutdoorSeeThrough => ["Product Sheet", "Framing Guide", "Dimension File", "CAD",
                                                       "SketchUp", "Revit"],
-        FireplaceType.Large => ["3-Part Spec", "Product Sheet", "Dimensions", "Wood Framing", "Metal Framing"],
         _ => ["3-Part Spec", "CAD", "SketchUp", "Revit", "Wood Framing", "Metal Framing"]
     };
 

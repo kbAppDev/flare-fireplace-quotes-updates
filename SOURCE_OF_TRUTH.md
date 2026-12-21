@@ -1,6 +1,6 @@
 # Flare Fireplace Quotes Source of Truth
 
-Version: **1.75.1** (Manual and Auto quote entry)
+Version: **1.75.2** (Fireplace document links)
 
 Repository: `kbAppDev/flare-fireplace-quotes-updates`
 
@@ -26,6 +26,8 @@ THIRD-PARTY-NOTICES.md
 The pinned `flare-quotes-v2-latest.json` file is mandatory-signed updater metadata. The automated workflow creates it
 from the final installer's exact version, release URL, byte size, and SHA-256, verifies the signature and assets in
 a draft release, and only then publishes. The v1 file remains solely to bootstrap existing v1.6.8 installations.
+
+v1.75.2 uses the Large [Front Facing](https://flarefireplaces.com/flare-large-front/), [Left Corner](https://flarefireplaces.com/large-flare-left-corner-modern-fireplace/), [Right Corner](https://flarefireplaces.com/large-flare-right-corner-modern-fireplace/) and [Double Corner](https://flarefireplaces.com/large-flare-double-corner-modern-fireplace/) product pages for all 96 combinations. Regular glass keeps R on the quote and in the Front Facing SketchUp filename only. The published two-vent framing guides and Front Facing SketchUp files apply to 120, 140, 160 and 200 widths. Other vent counts have no matching published framing guides. Preserve reviewed custom links and deletions on recall. A general Download Center link appears once when a workbook file is missing.
 
 v1.75.1 gives the builder Manual and Auto tabs with shared project and customer fields. Manual puts project details above the fireplace selector. Auto places the request first. Compare provides side-by-side and stacked layouts. Ctrl+V on a blank quote outside an editable field opens the same paste handler. Existing quote details still require explicit Auto-fill. Recovered request text stays editable until the user chooses to apply it.
 

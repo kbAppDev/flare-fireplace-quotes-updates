@@ -403,11 +403,7 @@ public sealed partial class MainViewModel
             UpdateStatusCards();
 
             // Restore reviewed resources last because rebuilding the editor can invalidate snapshots.
-            _specLinkGroupMetadata.Clear();
-            _specLinkGroupMetadata.AddRange(state.SpecGroupMetadata.Select(CloneSpecLinkForAutosave));
-            SpecLinks.Clear();
-            foreach (var link in state.SpecLinks)
-                SpecLinks.Add(CloneSpecLinkForAutosave(link));
+            var pendingLink = RestoreReviewedLinks(state);
             _specLinksReviewed = state.SpecLinksReviewed;
             RefreshUrlVerificationCards();
             SelectedUrlVerificationFireplace = UrlVerificationFireplaces.FirstOrDefault(card =>
@@ -415,15 +411,15 @@ public sealed partial class MainViewModel
                 UrlVerificationFireplaces.FirstOrDefault();
             ManualUrlToolName = state.ManualUrlToolName;
             ManualUrlValue = state.ManualUrlValue;
-            if (state.PendingSpecEdit is { } pending && pending.LinkIndex >= 0 &&
-                pending.LinkIndex < SpecLinks.Count)
+            if (state.PendingSpecEdit is { } pending && pendingLink is not null)
             {
                 var row = SelectedUrlVerificationRows.FirstOrDefault(item =>
-                    ReferenceEquals(item.SourceLink, SpecLinks[pending.LinkIndex]));
+                    ReferenceEquals(item.SourceLink, pendingLink));
                 if (row is not null)
                 {
                     row.EditingLabel = pending.Label;
-                    row.EditingUrl = pending.Url;
+                    row.EditingUrl = pending.Url == state.SpecLinks[pending.LinkIndex].Url
+                        ? pendingLink.Url : pending.Url;
                     row.IsEditing = true;
                     NotifySpecEditState();
                 }
