@@ -261,7 +261,7 @@ internal static class UiSnapshotCapture
             renderWindow.RequestToggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
             mainFrame.UpdateLayout();
             if (viewModel.IsRequestCollapsed || requestBox.Text != requestText ||
-                renderWindow.AutoFillRequestButton.Command != viewModel.AutoFillCommand)
+                !ReferenceEquals(renderWindow.AutoFillRequestButton.Command, viewModel.AutoFillCommand))
                 throw new InvalidOperationException("Show request did not restore the pasted text and Auto-fill command.");
             ValidateRequestBar(renderWindow, mainFrame, empty: false);
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "request-restored-minimum.png"));
