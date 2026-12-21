@@ -57,7 +57,7 @@ public sealed partial class MainViewModel
     public RelayCommand<string> ChooseGlassCommand { get; }
     public RelayCommand<IndoorStyleChoice> ChooseIndoorStyleCommand { get; }
 
-    private bool _isStylePickerOpen;
+    private bool _isStylePickerOpen = true;
     private IndoorStyleChoice? _activeStyle;
     private StyleGroup? _activeGroup;
     private StyleGroup? _selectedStyleGroup;
@@ -212,6 +212,10 @@ public sealed partial class MainViewModel
             if (style is not null)
                 style.IsSelected = true;
             _activeGroup = StyleGroups.FirstOrDefault(group => style is not null && group.Styles.Contains(style));
+            if (_activeGroup is not null)
+                SelectedStyleGroup = _activeGroup;
+            // Typed codes, restored edits and Auto-fill share the same editor as the cards.
+            IsStylePickerOpen = style is null && string.IsNullOrWhiteSpace(Model);
             OnPropertyChanged(nameof(SelectedStyleName));
             OnPropertyChanged(nameof(HasSelectedStyle));
             OnPropertyChanged(nameof(IsTraditionalStyle));
@@ -234,6 +238,53 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(HasGlassChoices));
         }
         ValidatePickerSelection(_validatePickerDimensions);
+        OnPropertyChanged(nameof(PickerSummary));
+        OnPropertyChanged(nameof(ShowWidthRow));
+        OnPropertyChanged(nameof(ShowGlassRow));
+    }
+
+    private void ResetStylePicker()
+    {
+        IsStylePickerOpen = true;
+        SelectedStyleGroup = StyleGroups[0];
+    }
+
+    public bool ShowWidthRow => !string.IsNullOrWhiteSpace(Model) || !string.IsNullOrEmpty(Size) || !string.IsNullOrEmpty(GlassHeight);
+    public bool ShowGlassRow => ShowWidthRow && !IsTraditionalStyle;
+
+    private bool HasCompleteSelection => HasSelectedStyle && WidthChoices.Any(item => item.IsSelected) &&
+        (IsTraditionalStyle || GlassChoices.Any(item => item.IsSelected)) &&
+        ConfigurationIssue(Model, Size, GlassHeight).Length == 0;
+
+    public string PickerSummary => !HasSelectedStyle ? string.Empty
+        : !WidthChoices.Any(item => item.IsSelected) ? "Choose a width"
+        : IsTraditionalStyle ? $"{PickerWidth(Size)}\u2033 wide"
+        : !GlassChoices.Any(item => item.IsSelected) ? $"{PickerWidth(Size)}\u2033 wide  \u00b7  Choose a glass height"
+        : $"{PickerWidth(Size)}\u2033 \u00d7 {GlassHeight}\u2033";
+
+    // Read the base SKU and per-unit MSRP using the same workbook and model as preview.
+    // No customer information, optional extras, discounts or quantities enter this lookup.
+    public async Task<string> GetPickerBasePriceAsync(CancellationToken cancellationToken)
+    {
+        if (!HasCompleteSelection)
+            return string.Empty;
+        var request = new QuoteRequest
+        {
+            Fireplaces = [new FireplaceQuote
+            {
+                Type = ResolveTypeForQuote(Model, Size, SelectedFeatures),
+                Model = ModelForQuotePreservingOdIo(Model, ForceOutdoorVentFreeType(Model, DetectType(Model, Size)),
+                    Size, EffectiveGlassHeight(GlassHeight, Model)),
+                Size = Size,
+                GlassHeight = GlassHeight
+            }]
+        };
+        var result = await _priceBookService.FindBaseModelAsync(request, _settings.PricingFile, cancellationToken);
+        var line = result.Row;
+        if (!result.Found || line?.Price is not decimal amount)
+            return "Check price in preview";
+        var price = amount.ToString(amount % 1 == 0 ? "C0" : "C2", System.Globalization.CultureInfo.GetCultureInfo("en-US"));
+        return $"{line.Sku}  \u00b7  Base MSRP {price}";
     }
 
     private IndoorStyleChoice? ResolvePickerStyle()

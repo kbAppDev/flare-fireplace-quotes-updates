@@ -340,6 +340,250 @@ public sealed class MainViewModelUiRefreshTests
     }
 
     [Fact]
+    public void StylePickerOpensForBlankFireplacesAndCollapsesWhenEditingASavedSelection()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        Assert.True(vm.IsStylePickerOpen);
+        Assert.False(vm.IsRequestCollapsed);
+
+        vm.Model = "VFRC50H";
+        Assert.False(vm.IsStylePickerOpen);
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.True(vm.IsStylePickerOpen);
+        Assert.False(vm.HasSelectedStyle);
+
+        var saved = Assert.Single(vm.Fireplaces);
+        vm.EditFireplaceCommand.Execute(saved);
+        Assert.False(vm.IsStylePickerOpen);
+        Assert.Equal("Vent Free", vm.SelectedStyleGroup.Name);
+        vm.ClearCurrentFireplaceCommand.Execute(null);
+        Assert.True(vm.IsStylePickerOpen);
+        Assert.Same(saved, Assert.Single(vm.Fireplaces));
+
+        vm.EditFireplaceCommand.Execute(saved);
+        vm.ClearCommand.Execute(null);
+        Assert.Empty(vm.Fireplaces);
+        Assert.True(vm.IsStylePickerOpen);
+        Assert.Equal("Indoor", vm.SelectedStyleGroup.Name);
+        Assert.False(vm.HasSelectedStyle);
+    }
+
+    [Fact]
+    public async Task StylePickerShowsOnlyTheWorkbookBasePriceForACompleteFourSidedSelection()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var settings = new MemorySettingsService();
+        var path = Path.Join(AppContext.BaseDirectory, "LocalData", "pricing-2027.xlsx");
+        await settings.SaveAsync(new AppSettings { PricingFile = path }, token);
+        var vm = CreateViewModel(featureService: new FeatureSelectionService(),
+            priceBookService: new FlareQuotes.Infrastructure.Excel.ClosedXmlPriceBookService(), settingsService: settings);
+
+        vm.ChooseIndoorStyleCommand.Execute(vm.IndoorStyles.Single(style => style.Key == "FS"));
+        vm.ChooseWidthCommand.Execute("60");
+        Assert.Empty(await vm.GetPickerBasePriceAsync(token));
+
+        vm.ChooseGlassCommand.Execute("24");
+        vm.FireplaceQuantity = 2;
+        vm.DiscountPercentText = "10";
+        vm.ToggleFeatureCommand.Execute(vm.AllFeatureOptions.Single(option => option.Key == "double_glass"));
+        var price = await vm.GetPickerBasePriceAsync(token);
+        Assert.Contains("DVFS60H", price);
+        Assert.Contains("$27,283", price);
+
+        vm.GlassHeight = string.Empty;
+        Assert.Empty(await vm.GetPickerBasePriceAsync(token));
+    }
+
+    [Fact]
+    public async Task SizedIndoorOutdoorPasteIncludesKitAndUsesTheConfiguredPriceBook()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var settings = new MemorySettingsService();
+        var path = Path.Join(AppContext.BaseDirectory, "LocalData", "pricing.xlsx");
+        await settings.SaveAsync(new AppSettings { PricingFile = path }, token);
+        var pdf = new TrackingPdfService();
+        var vm = CreateViewModel(new DefaultQuoteRequestParser(), new FeatureSelectionService(),
+            new FlareQuotes.Infrastructure.Excel.ClosedXmlPriceBookService(), new MediaSelectionService(), pdf, settings);
+        vm.RawRequest = "Model: ST60HOD";
+        await vm.AutoFillNewPasteAsync();
+        Assert.Contains("$23,209", await vm.GetPickerBasePriceAsync(token));
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.Equal("STOD", Assert.Single(vm.Fireplaces).Model);
+        await vm.NextToPreviewCommand.ExecuteAsync(null);
+        var fireplace = Assert.Single(Assert.IsType<PricedQuoteResult>(pdf.LastRequest?.Tag).Fireplaces);
+        Assert.Equal(23209m, fireplace.BaseLine.Price);
+        Assert.Equal(19129m, fireplace.DiscountEligibleMsrp);
+    }
+
+    [Theory]
+    [InlineData("Project: Lake House")]
+    [InlineData("Model: Unknown Fireplace")]
+    public async Task PastedTextWithoutARecognizedModelStaysAvailableForReview(string text)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.RawRequest = text;
+
+        await vm.AutoFillNewPasteAsync();
+
+        Assert.Equal(text, vm.RawRequest);
+        Assert.False(vm.IsRequestCollapsed);
+        Assert.True(vm.IsStylePickerOpen);
+        Assert.Empty(vm.Model);
+        Assert.Empty(vm.ProjectName);
+    }
+
+    [Theory]
+    [InlineData("Fireplace Style: Front Facing\nWidth: 70\nGlass Height: 24\nNotes: Previous quote was ST-OD", "Indoor", "Front Facing", "70", "24")]
+    [InlineData("Fireplace Model: LC-60-EH", "Indoor", "Left Corner", "60", "30")]
+    [InlineData("Model: VFST70H", "Vent Free", "See Through", "70", "24")]
+    [InlineData("Model: ST60HOD", "Indoor/Outdoor", "See Through", "60", "24")]
+    [InlineData("Please quote DV-ST-60-H-IO", "Indoor/Outdoor", "See Through", "60", "24")]
+    [InlineData("Model: ST-PASS-OD", "Indoor/Outdoor", "See Through Passage", "30", "60")]
+    [InlineData("Model: DVPAST", "Passage", "See Through", "30", "60")]
+    [InlineData("Model: TRABON46", "Traditional", "Bonfire", "46", "")]
+    [InlineData("Model: LDVRC140H", "Large", "Right Corner", "140", "24")]
+    public async Task PasteHighlightsMatchingFamilyAndDimensions(string request, string family,
+        string style, string width, string height)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.RawRequest = request;
+        await vm.AutoFillNewPasteAsync();
+
+        Assert.False(vm.IsStylePickerOpen);
+        Assert.Equal(family, vm.SelectedStyleGroup.Name);
+        Assert.Equal(style, Assert.Single(vm.SelectedStyleGroup.Styles, item => item.IsSelected).Name);
+        Assert.Equal(width, Assert.Single(vm.WidthChoices, item => item.IsSelected).Value);
+        Assert.Equal(height, vm.GlassChoices.SingleOrDefault(item => item.IsSelected)?.Value ?? string.Empty);
+        Assert.True(vm.CanGeneratePreview, vm.StatusMessage);
+    }
+
+    [Theory]
+    [InlineData("Model: Front Facing\nSize: 60")]
+    [InlineData("Model: Double Corner\nSize: 30\nGlass Height: 16")]
+    [InlineData("Model: DVFF70H\nFeatures: Summer Kit\nModel: DVFS60H\nFeatures: Summit Burner")]
+    public async Task IncompleteOrMultiplePastedUnitsRequireReview(string request)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.RawRequest = request;
+        await vm.AutoFillNewPasteAsync();
+        Assert.False(vm.IsRequestCollapsed);
+        Assert.False(vm.CanGeneratePreview);
+        Assert.False(vm.AddFireplaceCommand.CanExecute(null));
+        Assert.Equal(request, vm.RawRequest);
+    }
+
+    [Fact]
+    public async Task PastedRequestSelectsStyleDimensionsAndExtrasWithoutManualPickerInput()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser(), new FeatureSelectionService(),
+            mediaService: new MediaSelectionService());
+        vm.RawRequest = """
+            Project: Lake House
+            Client Name: Jordan Lee
+            Email: jordan@example.com
+            Location: Great Room
+            Style: Four-Sided
+            Size: 60"
+            Glass Height: 24"
+            Additional Features: Passive Double Glass, Active Heat Flex
+            Included Media: White Ceramic Pebbles
+            Premium Media: Birchwood
+            """;
+
+        await vm.AutoFillNewPasteAsync();
+
+        Assert.True(vm.IsRequestCollapsed);
+        Assert.False(vm.IsStylePickerOpen);
+        Assert.Equal("Jordan Lee", vm.ClientName);
+        Assert.Equal("jordan@example.com", vm.Email);
+        Assert.Equal("Four-Sided", vm.SelectedStyleName);
+        Assert.Equal("60", Assert.Single(vm.WidthChoices, item => item.IsSelected).Value);
+        Assert.Equal("24", Assert.Single(vm.GlassChoices, item => item.IsSelected).Value);
+        Assert.Equal(new[] { "active_heat_flex", "double_glass" }, vm.SelectedFeatures.Select(item => item.Key).Order());
+        Assert.Equal("cp_white", vm.ClassicMediaChoice?.Key);
+        Assert.Equal("birchwood", Assert.Single(vm.SelectedPremiumMedia).Key);
+        Assert.True(vm.AddFireplaceCommand.CanExecute(null), vm.StatusMessage);
+
+        vm.AddFireplaceCommand.Execute(null);
+        var fireplace = Assert.Single(vm.Fireplaces);
+        Assert.Equal("FS60H", fireplace.Model);
+        Assert.Equal("Lake House", fireplace.ProjectName);
+        Assert.Equal("Great Room", fireplace.Location);
+        Assert.Equal(new[] { "active_heat_flex", "double_glass" }, fireplace.Features.Select(item => item.Key).Order());
+        Assert.Equal("cp_white", fireplace.ClassicMediaKey);
+        Assert.Equal("birchwood", Assert.Single(fireplace.PremiumMedia).Key);
+    }
+
+    [Fact]
+    public async Task PastedVentFreeCodeReplacesPartialIndoorSelectionAndKeepsExtrasWhenReopened()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser(), new FeatureSelectionService(),
+            mediaService: new MediaSelectionService());
+        vm.ChooseIndoorStyleCommand.Execute(vm.IndoorStyles.Single(style => style.Key == "FF"));
+        vm.ChooseWidthCommand.Execute("70");
+        vm.IsStylePickerOpen = true;
+        vm.RawRequest = """
+            Please quote VFRC50H for our patio.
+            Features: Safety Screen
+            Classic Media: Rain Drop Diamonds
+            Premium Media: Gold Crushed Glass
+            """;
+
+        await vm.AutoFillNewPasteAsync();
+        Assert.Equal("Front Facing", vm.SelectedStyleName);
+        Assert.Equal("70", vm.Size);
+        Assert.Empty(vm.GlassHeight);
+        Assert.False(vm.IsRequestCollapsed);
+
+        // A deliberate Auto-fill can still replace the unfinished selection.
+        await vm.AutoFillCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsStylePickerOpen);
+        Assert.True(vm.CanGeneratePreview, vm.StatusMessage);
+        vm.IsStylePickerOpen = true;
+        Assert.Equal("Vent Free", vm.SelectedStyleGroup.Name);
+        Assert.Equal("Right Corner", Assert.Single(vm.SelectedStyleGroup.Styles, style => style.IsSelected).Name);
+        Assert.Equal("50", Assert.Single(vm.WidthChoices, item => item.IsSelected).Value);
+        Assert.Equal("24", Assert.Single(vm.GlassChoices, item => item.IsSelected).Value);
+        Assert.Equal("safety_screen", Assert.Single(vm.SelectedFeatures).Key);
+        Assert.Equal("pd_rain", vm.ClassicMediaChoice?.Key);
+        Assert.Equal("gold_glass", Assert.Single(vm.SelectedPremiumMedia).Key);
+
+        vm.ChooseWidthCommand.Execute("60");
+        vm.AddFireplaceCommand.Execute(null);
+        var fireplace = Assert.Single(vm.Fireplaces);
+        Assert.Equal("VRC60H", fireplace.Model);
+        Assert.Equal("safety_screen", Assert.Single(fireplace.Features).Key);
+        Assert.Equal("pd_rain", fireplace.ClassicMediaKey);
+        Assert.Equal("gold_glass", Assert.Single(fireplace.PremiumMedia).Key);
+    }
+
+    [Theory]
+    [InlineData("DVFF70H", "Front Facing", "FF70H")]
+    [InlineData("ST-OD", "STOD", "STOD")]
+    public async Task PastedEmailUsesTheModelAndIgnoresTheStioSubstringInQuestions(
+        string model, string expectedStyle, string expectedCode)
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.RawRequest = $"""
+            Project: Lake House
+            Fireplace Model: {model}
+            Size: 70
+            Glass Height: 24
+            Location: Living Room
+
+            Questions? Contact jordan@example.com.
+            """;
+
+        await vm.AutoFillCommand.ExecuteAsync(null);
+
+        var styles = vm.StyleGroups.SelectMany(group => group.Styles);
+        Assert.Equal(expectedStyle, Assert.Single(styles, style => style.IsSelected).Model);
+        vm.AddFireplaceCommand.Execute(null);
+        Assert.Equal(expectedCode, Assert.Single(vm.Fireplaces).Model);
+    }
+
+    [Fact]
     public async Task AutoFillExpandsWorkspaceWithoutLosingRequestOrDoubleCountingTheFirstFireplace()
     {
         var vm = CreateViewModel(new DefaultQuoteRequestParser());
@@ -1670,7 +1914,7 @@ public sealed class MainViewModelUiRefreshTests
         public Task<PriceBookWorkbook> LoadAsync(string path, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PriceBookWorkbook { SourcePath = path });
 
-        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request,
+        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request, string? pricingPath = null,
                                                        CancellationToken cancellationToken = default) =>
             Task.FromResult(new PriceBookMatch());
 
@@ -1700,7 +1944,7 @@ public sealed class MainViewModelUiRefreshTests
         public Task<PriceBookWorkbook> LoadAsync(string path, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PriceBookWorkbook { SourcePath = path });
 
-        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request,
+        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request, string? pricingPath = null,
                                                        CancellationToken cancellationToken = default) =>
             Task.FromResult(new PriceBookMatch());
 
@@ -1765,7 +2009,7 @@ public sealed class MainViewModelUiRefreshTests
         public Task<PriceBookWorkbook> LoadAsync(string path, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PriceBookWorkbook { SourcePath = path });
 
-        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request,
+        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request, string? pricingPath = null,
                                                        CancellationToken cancellationToken = default) =>
             Task.FromResult(new PriceBookMatch());
 

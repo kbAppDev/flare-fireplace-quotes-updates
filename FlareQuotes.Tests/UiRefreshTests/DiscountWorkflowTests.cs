@@ -447,7 +447,7 @@ public sealed class DiscountWorkflowTests
         public QuoteRequest? LastRequest { get; private set; }
         public Task<PricedQuoteResult>? Pending { get; set; }
         public Task<PriceBookWorkbook> LoadAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(new PriceBookWorkbook());
-        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request, CancellationToken cancellationToken = default) => Task.FromResult(new PriceBookMatch());
+        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request, string? pricingPath = null, CancellationToken cancellationToken = default) => Task.FromResult(new PriceBookMatch());
         public Task<PriceBookMatch> FindFeaturePriceAsync(QuoteRequest request, FeatureOption feature, CancellationToken cancellationToken = default) => Task.FromResult(new PriceBookMatch());
         public Task<PricedQuoteResult> BuildPricedQuoteAsync(QuoteRequest request, string pricingPath, CancellationToken cancellationToken = default)
         {
