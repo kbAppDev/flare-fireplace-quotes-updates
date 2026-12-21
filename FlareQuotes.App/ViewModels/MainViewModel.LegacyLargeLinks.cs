@@ -64,12 +64,10 @@ public sealed partial class MainViewModel
             (normalized != current.ModelNumber && normalized != "FF" + current.ModelNumber[2..]))
             return;
 
-        foreach (var row in links.Where(row => row.FireplaceGroupId == group.FireplaceGroupId &&
-                                               row.FireplaceCode == prior && row.Status == "specific"))
+        var generated = links.Where(row => row.FireplaceGroupId == group.FireplaceGroupId &&
+                                           row.FireplaceCode == prior && row.Status == "specific");
+        foreach (var row in generated.Where(WasGeneratedLargeUrl))
         {
-            if (!WasGeneratedLargeUrl(row))
-                continue;
-
             group.FireplaceCode = row.FireplaceCode = current.ModelNumber;
             if (current.Links.TryGetValue(row.Label, out var url))
                 row.Url = url;
