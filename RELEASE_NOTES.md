@@ -1,5 +1,7 @@
 # 1.74.1
 
+- Choose from larger style cards or click Paste request above them to fill a new quote. Ctrl+V still works in the request box.
+- Use Side by side to keep the original request visible. Recent quotes and Clear quote stay at the top. Project and customer details are below the fireplace options.
 - The Left Corner, Right Corner, Double Corner, Four-Sided, See Through and Room Definer cards now show clear glass to match Front Facing.
 
 # 1.74.0

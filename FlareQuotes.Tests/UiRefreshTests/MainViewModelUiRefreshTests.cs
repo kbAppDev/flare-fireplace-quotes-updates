@@ -584,6 +584,60 @@ public sealed class MainViewModelUiRefreshTests
     }
 
     [Fact]
+    public async Task SideBySideKeepsRequestAfterPasteAndSwitchingLayoutsPreservesTheQuote()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser(), new FeatureSelectionService());
+        const string text = "Model: DVFS70EH\nLocation: Great Room\nPassive Double Glass and Summit Burner";
+        vm.IsRequestSideBySide = true;
+        vm.RawRequest = text;
+        await vm.AutoFillNewPasteAsync();
+
+        Assert.True(vm.IsRequestSideBySide);
+        Assert.False(vm.IsRequestCollapsed);
+        Assert.Equal("Four-Sided", vm.SelectedStyleName);
+        Assert.Equal(2, vm.SelectedFeatures.Count);
+
+        vm.IsRequestCollapsed = true;
+        Assert.False(vm.IsRequestSideBySide);
+        vm.IsRequestCollapsed = false;
+        Assert.Equal(text, vm.RawRequest);
+        Assert.Equal("70", vm.Size);
+        Assert.Equal("30", vm.GlassHeight);
+        Assert.Equal(2, vm.SelectedFeatures.Count);
+
+        vm.IsRequestSideBySide = true;
+        vm.ClearCommand.Execute(null);
+        Assert.False(vm.IsRequestSideBySide);
+        Assert.False(vm.IsRequestCollapsed);
+        Assert.Empty(vm.RequestHint);
+        Assert.Empty(vm.RawRequest);
+    }
+
+    [Fact]
+    public async Task AmbiguousAndUnrecognizedRequestsRemainEditableWithoutReplacingTheQuote()
+    {
+        var vm = CreateViewModel(new DefaultQuoteRequestParser());
+        vm.RawRequest = "Model: DVFF60H\nModel: DVFS70EH";
+        await vm.AutoFillNewPasteAsync();
+        Assert.Contains("Multiple fireplaces", vm.RequestHint, StringComparison.Ordinal);
+        Assert.False(vm.IsRequestCollapsed);
+        Assert.Empty(vm.Model);
+
+        vm.RawRequest = "Please send me more information.";
+        await vm.AutoFillNewPasteAsync();
+        Assert.Contains("No supported fireplace", vm.RequestHint, StringComparison.Ordinal);
+        Assert.False(vm.IsRequestCollapsed);
+        Assert.Empty(vm.Model);
+
+        vm.ProjectName = "Existing project";
+        vm.RawRequest = "Project: New project\nModel: DVFS70EH";
+        await vm.AutoFillNewPasteAsync();
+        Assert.Equal("Existing project", vm.ProjectName);
+        Assert.Empty(vm.Model);
+        Assert.Contains("Ctrl+Enter", vm.RequestHint, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AutoFillExpandsWorkspaceWithoutLosingRequestOrDoubleCountingTheFirstFireplace()
     {
         var vm = CreateViewModel(new DefaultQuoteRequestParser());

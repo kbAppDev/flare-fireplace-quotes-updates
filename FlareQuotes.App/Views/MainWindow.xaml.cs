@@ -75,6 +75,9 @@ public partial class MainWindow : Window
         if (await UiSnapshotCapture.TryCaptureAsync())
             return;
 #endif
+        if (DataContext is MainViewModel { IsQuoteEmpty: true, IsRequestCollapsed: false, RawRequest.Length: 0 } &&
+            Keyboard.FocusedElement is not TextBox)
+            RequestTextBox.Focus();
         _ = Task.Run(MainViewModel.CleanOldTemporaryQuotePdfs);
         await TryLoadPdfPreviewAsync();
         _ = Dispatcher.InvokeAsync(async () => await CheckForUpdatesOnStartupAsync(),
@@ -112,6 +115,18 @@ public partial class MainWindow : Window
         {
             _ = Dispatcher.InvokeAsync(async () => await TryLoadPdfPreviewAsync());
         }
+    }
+
+    private void PasteRequestButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel { CanEditQuote: true } vm || RequestTextBox.Text.Length != 0)
+            return;
+
+        // Use the same routed paste as Ctrl+V. Only read the clipboard on an explicit click.
+        RequestTextBox.Focus();
+        RequestTextBox.Paste();
+        if (RequestTextBox.Text.Length == 0)
+            vm.RequestHint = "Copy the request text first, then choose Paste request.";
     }
 
     private async void RequestTextBox_Pasting(object sender, DataObjectPastingEventArgs e)
@@ -1860,7 +1875,7 @@ public partial class MainWindow : Window
         if (sender is FrameworkElement element && element.ContextMenu is not null)
         {
             element.ContextMenu.PlacementTarget = element;
-            element.ContextMenu.Placement = PlacementMode.Top;
+            element.ContextMenu.Placement = PlacementMode.Bottom;
             element.ContextMenu.IsOpen = true;
             e.Handled = true;
         }

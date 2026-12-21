@@ -4,11 +4,11 @@ Windows WPF application for turning fireplace quote requests into priced PDFs, r
 
 ## Release highlights
 
-v1.74.1 shows clear glass on fireplace cards in the style picker, the current fireplace summary and Review links.
+v1.74.1 puts a compact request bar above a wider selector. Use Paste request or Ctrl+V in the box to fill a blank quote. Switch to Side by side to keep the request open while choosing options. Recent quotes and Clear quote stay in the toolbar. Project and customer fields are below the fireplace options. The style picker, current fireplace summary and Review links show clear glass.
 
 v1.74.0 opens the style cards on new quotes. Choose a family and style, then select a width and glass height. The selector shows the catalog SKU and base MSRP for one unit. Generate preview calculates the quote with quantities, options, media and discounts.
 
-Paste a request into the empty Customer request box on a blank quote to fill recognized details automatically. Use Show request to review the source. If work is already in progress, use Auto-fill or press Ctrl+Enter in the request box to apply the text deliberately. Typing a model code still works.
+Paste a request into the empty request box on a blank quote to fill recognized details automatically. Use Show request to review the source. If work is already in progress, use Auto-fill or press Ctrl+Enter in the request box to apply the text deliberately. Typing a model code still works.
 
 v1.73.0 expands the visual picker to six fireplace families, groups features and media, shows the active fireplace on the quote, and simplifies link review. A successful Auto-fill can hide the original request and Show request restores it. Workbook parsing reuses column information and formatted values. Old preview cleanup runs after the window loads.
 

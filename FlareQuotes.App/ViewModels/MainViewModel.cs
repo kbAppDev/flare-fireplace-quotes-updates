@@ -271,7 +271,19 @@ public sealed partial class MainViewModel : ObservableObject
     public string RawRequest
     {
         get => _rawRequest;
-        set => SetProperty(ref _rawRequest, value);
+        set
+        {
+            if (SetProperty(ref _rawRequest, value))
+                RequestHint = string.IsNullOrEmpty(value) ? string.Empty
+                    : "Auto-fill replaces the current details and fireplace selections. Press Ctrl+Enter to apply.";
+        }
+    }
+
+    private string _requestHint = string.Empty;
+    public string RequestHint
+    {
+        get => _requestHint;
+        internal set => SetProperty(ref _requestHint, value);
     }
     public string ProjectName
     {
@@ -976,19 +988,22 @@ public sealed partial class MainViewModel : ObservableObject
         // Multiple model lines may have separate option lists. Keep them visible for review.
         if (Regex.Count(RawRequest, @"(?im)^[ \t]*(?:fireplace[ \t]+)?(?:model|style)[ \t]*:") > 1)
         {
-            StatusMessage = "Multiple fireplaces found. Review one request at a time before using Auto-fill.";
+            RequestHint = StatusMessage = "Multiple fireplaces found. Review one request at a time before using Auto-fill.";
             return;
         }
         var parsed = _parser.Parse(RawRequest);
         if (string.IsNullOrWhiteSpace(parsed.Model) || FireplaceModelClassifier.PricingIssue(parsed.Model).Length > 0)
+        {
+            RequestHint = "No supported fireplace recognized. Check the request or choose a style below.";
             return;
+        }
         await FillRequestAsync(parsed);
         if (!HasCompleteSelection)
         {
             IsRequestCollapsed = false;
             if (ModelPricingIssue.Length == 0)
                 ValidatePickerSelection(true);
-            StatusMessage = ModelPricingIssue;
+            RequestHint = StatusMessage = ModelPricingIssue;
         }
     }
 
@@ -1068,7 +1083,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ClassicMediaChoice = ClassicMediaOptions.FirstOrDefault(x => x.Key == media.Key);
         }
         var selectionCount = SelectedFeatures.Count + SelectedPremiumMedia.Count + (ClassicMediaChoice is null ? 0 : 1);
-        IsRequestCollapsed = ModelPricingIssue.Length == 0 &&
+        IsRequestCollapsed = !IsRequestSideBySide && ModelPricingIssue.Length == 0 &&
                              (!string.IsNullOrWhiteSpace(Model) || !string.IsNullOrWhiteSpace(ProjectName) ||
                               !string.IsNullOrWhiteSpace(ClientName) || !string.IsNullOrWhiteSpace(Email));
         IsStylePickerOpen = !HasSelectedStyle;
@@ -1129,17 +1144,30 @@ public sealed partial class MainViewModel : ObservableObject
         return Regex.IsMatch((value ?? string.Empty).Trim(), @"^\d{5}(?:-\d{4})?$");
     }
 
+    private bool _isRequestSideBySide;
+    public bool IsRequestSideBySide
+    {
+        get => _isRequestSideBySide;
+        set => SetProperty(ref _isRequestSideBySide, value);
+    }
+
     private bool _isRequestCollapsed;
     public bool IsRequestCollapsed
     {
         get => _isRequestCollapsed;
-        set => SetProperty(ref _isRequestCollapsed, value);
+        set
+        {
+            if (SetProperty(ref _isRequestCollapsed, value) && value)
+                IsRequestSideBySide = false;
+        }
     }
 
     private void Clear()
     {
         ValidatePickerSelection(false);
         IsRequestCollapsed = false;
+        IsRequestSideBySide = false;
+        RequestHint = string.Empty;
         ResetStylePicker();
         SetRecallBaseline(null);
         _useCompletedQuoteForMessages = false;
@@ -4233,6 +4261,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         ValidatePickerSelection(false);
         IsRequestCollapsed = false;
+        IsRequestSideBySide = false;
+        RequestHint = string.Empty;
         ResetStylePicker();
         SetRecallBaseline(null);
         EndFireplaceEdit();
