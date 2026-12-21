@@ -1,6 +1,6 @@
 # Flare Fireplace Quotes Source of Truth
 
-Version: **1.74.0** (Inline fireplace selection and paste recognition)
+Version: **1.74.1** (Clear glass on fireplace cards)
 
 Repository: `kbAppDev/flare-fireplace-quotes-updates`
 
@@ -26,6 +26,8 @@ THIRD-PARTY-NOTICES.md
 The pinned `flare-quotes-v2-latest.json` file is mandatory-signed updater metadata. The automated workflow creates it
 from the final installer's exact version, release URL, byte size, and SHA-256, verifies the signature and assets in
 a draft release, and only then publishes. The v1 file remains solely to bootstrap existing v1.6.8 installations.
+
+v1.74.1 displays transparent glass on the Left Corner, Right Corner, Double Corner, Four-Sided, See Through and Room Definer cards in the style picker, the current fireplace summary and Review links. Solid firebox panels stay visible. Selection, Auto-fill and pricing are unchanged.
 
 v1.74.0 shows the style picker on blank quotes and keeps the request box visible. A paste into a fresh quote and the explicit Auto-fill command share one import path. Existing work requires explicit Auto-fill. The selection summary looks up the base SKU and unit MSRP from the active workbook without fetching resource links. Preview still calculates final pricing. Price tables and updater policy are unchanged.
 

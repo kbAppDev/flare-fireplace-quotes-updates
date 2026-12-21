@@ -187,7 +187,12 @@ internal static class UiSnapshotCapture
             var builder = BonfireBuilderScroller(renderWindow);
             builder.ScrollToHome();
             mainFrame.UpdateLayout();
+            ValidateStyleCardGlass(picker);
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-picker.png"));
+            ApplySnapshotTheme(renderWindow, dark: false);
+            ArrangeAtSize(mainFrame, 1480, 920);
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "style-picker-light.png"));
+            ApplySnapshotTheme(renderWindow, dark: true);
             ArrangeAtSize(mainFrame, 1180, 760);
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-picker-minimum.png"));
             viewModel.ProjectName = "Lakeview Renovation";
@@ -1009,6 +1014,33 @@ internal static class UiSnapshotCapture
         {
             throw new InvalidOperationException(
                 $"Accessibility name was '{actualName}' but expected '{expectedName}'.");
+        }
+    }
+
+    private static void ValidateStyleCardGlass(ItemsControl picker)
+    {
+        var cards = FindVisualElements<Image>(picker)
+            .Where(image => image.DataContext is MainViewModel.IndoorStyleChoice)
+            .ToDictionary(image => ((MainViewModel.IndoorStyleChoice)image.DataContext).Key,
+                          image => image.Source, StringComparer.Ordinal);
+
+        // Sample through-openings and solid backs independently of the theme and monitor DPI.
+        foreach (var (key, x, clear) in new[] {
+            ("FF", 320, false), ("ST", 320, true), ("RD", 320, true), ("FS", 320, true),
+            ("LC", 50, true), ("LC", 320, false), ("RC", 590, true), ("RC", 320, false),
+            ("DC", 90, true), ("DC", 320, false), ("DC", 570, true)
+        })
+        {
+            var source = cards[key] ?? throw new InvalidOperationException($"Missing {key} card.");
+            var visual = new DrawingVisual();
+            using (var drawing = visual.RenderOpen())
+                drawing.DrawImage(source, new Rect(0, 0, 640, 400));
+            var bitmap = new RenderTargetBitmap(640, 400, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var pixel = new byte[4];
+            bitmap.CopyPixels(new Int32Rect(x, 190, 1, 1), pixel, 4, 0);
+            if (clear ? pixel[3] > 20 : pixel[3] < 245)
+                throw new InvalidOperationException($"Unexpected opacity on {key} at x={x}: {pixel[3]}.");
         }
     }
 

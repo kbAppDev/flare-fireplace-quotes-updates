@@ -1,8 +1,10 @@
-# Flare Fireplace Quotes v1.74.0
+# Flare Fireplace Quotes v1.74.1
 
 Windows WPF application for turning fireplace quote requests into priced PDFs, reviewed specification links, and Gmail drafts.
 
 ## Release highlights
+
+v1.74.1 shows clear glass on fireplace cards in the style picker, the current fireplace summary and Review links.
 
 v1.74.0 opens the style cards on new quotes. Choose a family and style, then select a width and glass height. The selector shows the catalog SKU and base MSRP for one unit. Generate preview calculates the quote with quantities, options, media and discounts.
 
@@ -52,7 +54,7 @@ checked-in 45% aggregate line-coverage floor across production assemblies.
 Run these commands from the repository root after the validation commands pass:
 
 ```powershell
-$releaseVersion = "1.74.0"
+$releaseVersion = "1.74.1"
 $publishDir = Join-Path (Get-Location) "FlareQuotes.App\bin\Release\net10.0-windows\win-x64\publish"
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 
@@ -68,7 +70,7 @@ If Inno Setup is installed elsewhere, replace `$iscc` with the full path to `ISC
 
 Deliver updates through the app's startup update prompt. Publish the versioned GitHub release and signed update feed, then verify that the previous installed version detects the update. Do not provide standalone installer downloads as the normal update handoff.
 
-Publish only from a clean, passing commit tagged `v1.74.0`, matching `Directory.Build.props`. The tag-driven GitHub
+Publish only from a clean, passing commit tagged `v1.74.1`, matching `Directory.Build.props`. The tag-driven GitHub
 workflow performs formatting, tests, rendered Windows UI checks, packaging, manifest signing, and installer hash
 verification before publishing. CodeQL continues independently on source changes. The updater metadata points to
 that exact versioned installer and records its exact size and SHA-256.

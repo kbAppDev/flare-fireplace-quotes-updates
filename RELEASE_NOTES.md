@@ -1,3 +1,7 @@
+# 1.74.1
+
+- The Left Corner, Right Corner, Double Corner, Four-Sided, See Through and Room Definer cards now show clear glass to match Front Facing.
+
 # 1.74.0
 
 - New quotes open with visual fireplace styles. Choose a style, width and glass height, or enter a model code. Available sizes follow the style.
