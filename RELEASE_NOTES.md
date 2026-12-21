@@ -2,6 +2,7 @@
 
 - Auto-fill recognizes exclusions, quantities and separate rooms. Conflicting requests stay open for review. Applying a follow-up keeps omitted details and compatible selections.
 - Save favorite configurations, undo recent quote actions and see when the quote has been saved locally.
+- Selected features and media have centered labels and remove icons with the same easy-to-click targets.
 - Blue dots mark imported fields. Green marks the next field. Press F6 to get there or select a check in Preview to review a detail.
 - The PDF viewer releases memory after two minutes away from Preview. Vent Free quotes reuse the resource workbook across units.
 

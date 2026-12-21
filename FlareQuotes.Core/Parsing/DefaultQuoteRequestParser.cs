@@ -269,7 +269,7 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
             // Reject punctuation-heavy text that is more likely to be model or request data.
             if (Regex.IsMatch(
                     line,
-                    @"^[\p{L}][\p{L}''.-]*(?:\s+[\p{L}][\p{L}''.-]*){0,3}$") &&
+                    @"^[\p{L}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*){0,3}$") &&
                 !QuoteRequestAnalyzer.IsRequestDescription(line) &&
                 !Regex.IsMatch(line, @"(?i)^(?:no|without|with|please|include|remove|quote|exclude|add|omit|do not)\b") &&
                 !OptionDescriptions.Contains(line.TrimEnd('.')))

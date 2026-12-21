@@ -8,6 +8,62 @@
         Background="Transparent" AllowsTransparency="False" UseLayoutRounding="True" SnapsToDevicePixels="True">
 
     <Window.Resources>
+        <!-- The 8px cross sits in a 24px button. Four pixels of outer padding
+             beside it provide the same visible inset as the label's 12px. -->
+        <Style x:Key="SelectionChip" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource FlareChipBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource FlareChipBorderBrush}" />
+            <Setter Property="CornerRadius" Value="17" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,4,4,4" />
+            <Setter Property="Margin" Value="0,0,7,7" />
+            <Setter Property="Cursor" Value="SizeAll" />
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="SelectedChip_PreviewMouseLeftButtonDown" />
+            <EventSetter Event="PreviewMouseMove" Handler="SelectedChip_PreviewMouseMove" />
+            <EventSetter Event="PreviewMouseLeftButtonUp" Handler="SelectedChip_PreviewMouseLeftButtonUp" />
+            <EventSetter Event="LostMouseCapture" Handler="SelectedChip_LostMouseCapture" />
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="SelectedFeatureChip">
+                    <Setter Property="Background" Value="{DynamicResource FlareFeatureChipBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource FlareFeatureChipBorderBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SelectionLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Text" Value="{Binding DisplayName}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="SelectionRemove" TargetType="Button" BasedOn="{StaticResource ChipRemoveButton}">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="3,0,0,0" />
+            <Setter Property="Foreground" Value="{DynamicResource FlareTextBrush}" />
+            <Setter Property="CommandParameter" Value="{Binding}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName, StringFormat='Remove {0}'}" />
+            <Setter Property="ToolTip" Value="{Binding DisplayName, StringFormat='Remove {0}'}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="HitTarget" Background="Transparent" CornerRadius="12">
+                            <Path Data="M1,1 L9,9 M9,1 L1,9" Width="10" Height="10"
+                                  Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="HitTarget" Property="Background" Value="{DynamicResource ControlHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="HitTarget" Property="Background" Value="{DynamicResource ControlPressedBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <views:QuoteFieldMarker x:Key="QuoteFieldMarker" />
         <Style x:Key="QuoteField" TargetType="ContentControl">
             <Setter Property="Focusable" Value="False" />
@@ -1003,9 +1059,48 @@
                                                     </Grid>
 
                                                     <WrapPanel Margin="0,8,0,0">
-                                                        <ItemsControl ItemsSource="{Binding SelectedFeatures}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><Border Tag="SelectedFeatureChip" Cursor="SizeAll" PreviewMouseLeftButtonDown="SelectedChip_PreviewMouseLeftButtonDown" PreviewMouseMove="SelectedChip_PreviewMouseMove" PreviewMouseLeftButtonUp="SelectedChip_PreviewMouseLeftButtonUp" LostMouseCapture="SelectedChip_LostMouseCapture" Background="{DynamicResource FlareFeatureChipBrush}" BorderBrush="{DynamicResource FlareFeatureChipBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="10,4" Margin="0,0,7,7"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding DisplayName}" FontSize="11" /><Button Content="×" Style="{StaticResource ChipRemoveButton}" Command="{Binding DataContext.RemoveFeatureCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="5,0,-5,0" AutomationProperties.Name="{Binding DisplayName, StringFormat='Remove {0}'}" /></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-                                                        <ItemsControl ItemsSource="{Binding SelectedAdditionalClassicMedia}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><Border Tag="SelectedAdditionalClassicMediaChip" Cursor="SizeAll" PreviewMouseLeftButtonDown="SelectedChip_PreviewMouseLeftButtonDown" PreviewMouseMove="SelectedChip_PreviewMouseMove" PreviewMouseLeftButtonUp="SelectedChip_PreviewMouseLeftButtonUp" LostMouseCapture="SelectedChip_LostMouseCapture" Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="10,4" Margin="0,0,7,7"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding DisplayName}" FontSize="11" /><Button Content="×" Style="{StaticResource ChipRemoveButton}" Command="{Binding DataContext.RemoveAdditionalClassicMediaCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="5,0,-5,0" AutomationProperties.Name="{Binding DisplayName, StringFormat='Remove {0}'}" /></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-                                                        <ItemsControl ItemsSource="{Binding SelectedPremiumMedia}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><Border Tag="SelectedPremiumMediaChip" Cursor="SizeAll" PreviewMouseLeftButtonDown="SelectedChip_PreviewMouseLeftButtonDown" PreviewMouseMove="SelectedChip_PreviewMouseMove" PreviewMouseLeftButtonUp="SelectedChip_PreviewMouseLeftButtonUp" LostMouseCapture="SelectedChip_LostMouseCapture" Background="{DynamicResource FlareChipBrush}" BorderBrush="{DynamicResource FlareChipBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="10,4" Margin="0,0,7,7"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding DisplayName}" FontSize="11" /><Button Content="×" Style="{StaticResource ChipRemoveButton}" Command="{Binding DataContext.RemovePremiumMediaCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="5,0,-5,0" AutomationProperties.Name="{Binding DisplayName, StringFormat='Remove {0}'}" /></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                                                        <ItemsControl ItemsSource="{Binding SelectedFeatures}">
+                                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Border Tag="SelectedFeatureChip" Style="{StaticResource SelectionChip}">
+                                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                            <TextBlock Style="{StaticResource SelectionLabel}" />
+                                                                            <Button Style="{StaticResource SelectionRemove}"
+                                                                                    Command="{Binding DataContext.RemoveFeatureCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <ItemsControl ItemsSource="{Binding SelectedAdditionalClassicMedia}">
+                                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Border Tag="SelectedAdditionalClassicMediaChip" Style="{StaticResource SelectionChip}">
+                                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                            <TextBlock Style="{StaticResource SelectionLabel}" />
+                                                                            <Button Style="{StaticResource SelectionRemove}"
+                                                                                    Command="{Binding DataContext.RemoveAdditionalClassicMediaCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <ItemsControl ItemsSource="{Binding SelectedPremiumMedia}">
+                                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Border Tag="SelectedPremiumMediaChip" Style="{StaticResource SelectionChip}">
+                                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                            <TextBlock Style="{StaticResource SelectionLabel}" />
+                                                                            <Button Style="{StaticResource SelectionRemove}"
+                                                                                    Command="{Binding DataContext.RemovePremiumMediaCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
                                                     </WrapPanel>
                                                 </StackPanel>
                                             </Border>
@@ -1616,7 +1711,7 @@
                                                                 </Border>
                                                                 <ItemsControl ItemsSource="{Binding Features}">
                                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                                                    <ItemsControl.ItemTemplate><DataTemplate><Border Background="{DynamicResource FlareFeatureChipBrush}" BorderBrush="{DynamicResource FlareFeatureChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5"><TextBlock Text="{Binding DisplayName}" FontSize="10.5" /></Border></DataTemplate></ItemsControl.ItemTemplate>
+                                                                    <ItemsControl.ItemTemplate><DataTemplate><Border Background="{DynamicResource FlareFeatureChipBrush}" BorderBrush="{DynamicResource FlareFeatureChipBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="9,3" Margin="0,0,5,5"><TextBlock Text="{Binding DisplayName}" TextAlignment="Center" VerticalAlignment="Center" FontSize="10.5" /></Border></DataTemplate></ItemsControl.ItemTemplate>
                                                                 </ItemsControl>
                                                                 <ItemsControl ItemsSource="{Binding PremiumMedia}">
                                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

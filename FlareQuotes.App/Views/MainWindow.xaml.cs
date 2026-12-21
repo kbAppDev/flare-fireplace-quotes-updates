@@ -107,10 +107,13 @@ public partial class MainWindow : Window
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (sender is MainViewModel quote && (e.PropertyName == nameof(MainViewModel.ImportNotice) && quote.ImportNotice.Length > 0 ||
-            e.PropertyName == nameof(MainViewModel.IsQuoteEmpty) && quote.IsQuoteEmpty && quote.IsStylePickerOpen))
+        if (sender is not MainViewModel vm)
+            return;
+        var showingNotice = e.PropertyName == nameof(MainViewModel.ImportNotice) && vm.ImportNotice.Length > 0;
+        var showingPicker = e.PropertyName == nameof(MainViewModel.IsQuoteEmpty) && vm.IsQuoteEmpty && vm.IsStylePickerOpen;
+        if (showingNotice || showingPicker)
             BuilderScroll.ScrollToHome();
-        if (sender is MainViewModel vm && e.PropertyName is nameof(MainViewModel.PickerSummary) or nameof(MainViewModel.ActivePriceBookLabel))
+        if (e.PropertyName is nameof(MainViewModel.PickerSummary) or nameof(MainViewModel.ActivePriceBookLabel))
             _ = RefreshPickerPriceAsync(vm);
         if (e.PropertyName is nameof(MainViewModel.WorkflowStage) or nameof(MainViewModel.GeneratedPdfPath)
                 or nameof(MainViewModel.GeneratedPdfUri))

@@ -135,7 +135,7 @@ public sealed partial class MainViewModelUiRefreshTests
     private sealed class FavoriteFixture : IDisposable
     {
         private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("FlareFavorites-");
-        public string Path => System.IO.Path.Combine(_directory.FullName, "favorites.dpapi");
+        public string Path => System.IO.Path.Join(_directory.FullName, "favorites.dpapi");
 
         public MainViewModel Open()
         {

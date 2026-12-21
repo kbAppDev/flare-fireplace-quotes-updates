@@ -54,6 +54,8 @@ public static class QuoteRequestAnalyzer
         var lines = new List<string>();
         var room = string.Empty;
         var hasModel = false;
+        var hasCode = false;
+        var hasStyleField = false;
         foreach (var line in LogicalLines(text))
         {
             var code = DefaultQuoteRequestParser.BaseCode.Match(line);
@@ -75,15 +77,27 @@ public static class QuoteRequestAnalyzer
                 else if (PlainRoom.IsMatch(prefix))
                     nextRoom = prefix;
             }
-            if ((model && hasModel) || (nextRoom.Length > 0 && (room.Length > 0 || (hasModel && !location.Success))))
+            // A form can describe one unit with both a SKU and a readable style,
+            // in either order. Repeated codes and new rooms still start new units.
+            var styleField = modelLabel && !code.Success && anchor.Success;
+            var addingStyle = styleField && hasCode && !hasStyleField;
+            var addingCode = code.Success && hasStyleField && !hasCode;
+            var newModel = model && hasModel && !addingStyle && !addingCode;
+            var roomAfterModel = hasModel && (!location.Success || model);
+            var newRoom = nextRoom.Length > 0 && (room.Length > 0 || roomAfterModel);
+            if (newModel || newRoom)
             {
                 yield return new(string.Join('\n', lines), room);
                 lines.Clear();
                 hasModel = false;
+                hasCode = false;
+                hasStyleField = false;
                 room = string.Empty;
             }
             lines.Add(line);
             hasModel |= model;
+            hasCode |= code.Success;
+            hasStyleField |= styleField;
             if (nextRoom.Length > 0)
                 room = nextRoom;
         }
@@ -92,11 +106,11 @@ public static class QuoteRequestAnalyzer
 
     private static IEnumerable<string> LogicalLines(string text)
     {
-        foreach (var line in Regex.Split(text, @"\r\n?|\n|(?<!&quot);"))
+        static bool IsContactLine(string line) => RequestOptions.ContactField.IsMatch(line) ||
+            Regex.IsMatch(line, @"^\s*\d+\s+.+\s+(?:street|st|drive|dr|lane|ln|road|rd|avenue|ave|blvd)\b", IgnoreCase);
+
+        foreach (var line in Regex.Split(text, @"\r\n?|\n|(?<!&quot);").Where(line => !IsContactLine(line)))
         {
-            if (RequestOptions.ContactField.IsMatch(line) ||
-                Regex.IsMatch(line, @"^\s*\d+\s+.+\s+(?:street|st|drive|dr|lane|ln|road|rd|avenue|ave|blvd)\b", IgnoreCase))
-                continue;
             if (Regex.IsMatch(line, @"^\s*(?:notes?|comments?|previous quote)\s*:", IgnoreCase))
             {
                 // A note may refer to a previous SKU while also saying which
@@ -172,13 +186,14 @@ public static class QuoteRequestAnalyzer
         // Decode the SKU on its own. The form parser normally prefers labeled
         // dimensions, which could otherwise silently turn one SKU into another.
         var expected = code.Success ? parser.Parse("Model: " + code.Value) : parsed;
-        var styles = Style.Matches(text).Select(m => StyleName(m.Value)).Distinct().ToArray();
-        if (styles.Length > 1 || (styles.Length == 1 && code.Success && styles[0] != StyleName(expected.Model)))
+        var styles = Style.Matches(text).Select(m => m.Value).ToArray();
+        if (styles.Select(StyleName).Distinct().Count() > 1 ||
+            (code.Success && styles.Any(style => !MatchesModel(style, expected.Model))))
             warnings.Add("The request names different fireplace styles. Confirm one style for this room.");
         if (code.Success && expected.Model.Length > 0 && !FireplaceModelClassifier.IsDiscontinuedCommercialModel(expected.Model))
         {
-            if (parsed.Model.Contains(code.Value, StringComparison.OrdinalIgnoreCase) || parsed.Model.Length == 0)
-                parsed.Model = expected.Model;
+            // A generic style must not erase the price family encoded in the SKU.
+            parsed.Model = expected.Model;
             if (expected.Model.StartsWith("Large ", StringComparison.Ordinal) && expected.GlassHeight.Length == 0)
                 expected.GlassHeight = "16";
         }
@@ -210,6 +225,22 @@ public static class QuoteRequestAnalyzer
             parsed.GlassHeight = heights.Single();
     }
 
+    private static bool MatchesModel(string style, string model)
+    {
+        if (StyleName(style) != StyleName(model))
+            return false;
+        var outdoor = model.StartsWith("Outdoor Vent Free ", StringComparison.Ordinal);
+        var kit = model is "STOD" or "STIO" or "STPASSOD" or "STPASSIO";
+        return style.ToLowerInvariant() switch
+        {
+            var s when s.StartsWith("large ", StringComparison.Ordinal) => model.StartsWith("Large ", StringComparison.Ordinal),
+            var s when s.StartsWith("indoor ", StringComparison.Ordinal) => !outdoor && !kit,
+            var s when s.StartsWith("outdoor ", StringComparison.Ordinal) && !s.Contains("vent", StringComparison.Ordinal) => outdoor || kit,
+            var s when s.Contains("vent", StringComparison.Ordinal) => outdoor,
+            _ => true
+        };
+    }
+
     private static string StyleName(string model)
     {
         var normalized = Regex.Replace(model.ToLowerInvariant(), @"\b(?:large|indoor|outdoor|vent[\p{Pd} ]free)\b|[^a-z]", "");
@@ -217,6 +248,7 @@ public static class QuoteRequestAnalyzer
         {
             "stod" or "stio" or "stpass" or "stpassod" or "stpassio" => "seethrough",
             "ffpass" => "frontfacing",
+            "traditionalsummit" => "traditional",
             _ => normalized
         };
     }

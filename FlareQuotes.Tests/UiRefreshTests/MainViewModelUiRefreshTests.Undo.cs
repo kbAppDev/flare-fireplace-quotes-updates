@@ -181,8 +181,8 @@ public sealed partial class MainViewModelUiRefreshTests
     public async Task AutosaveShowsFailedWritesRecoversAndKeepsUndoOutOfTheRecoveryFile()
     {
         var folder = Directory.CreateTempSubdirectory("quote-undo-");
-        var blocked = Path.Combine(folder.FullName, "blocked");
-        var path = Path.Combine(blocked, "unfinished.json.dpapi");
+        var blocked = Path.Join(folder.FullName, "blocked");
+        var path = Path.Join(blocked, "unfinished.json.dpapi");
         var vm = CreateViewModel();
         try
         {

@@ -26,6 +26,57 @@ public sealed class QuoteRequestAnalyzerTests
         Assert.Empty(new MediaSelectionService().DetectFromText(unit.RawText, FireplaceType.Indoor, "Four-Sided"));
     }
 
+    [Theory]
+    [InlineData("Sean O’Connor")]
+    [InlineData("D’Arcy O’Neill")]
+    [InlineData("Sean O'Connor")]
+    public void PreservesApostrophesInUnlabeledCustomerNames(string name)
+    {
+        Assert.Equal(name, Analyze($"{name}\nModel: DVFF60H").Request.ClientName);
+    }
+
+    [Theory]
+    [InlineData("Model: DVFF60H\nFireplace Style: Front Facing\nWidth: 60\nGlass Height: 24", "Front Facing", "60", "24")]
+    [InlineData("Style: Front Facing\nSKU: VFF60H", "Outdoor Vent Free Front Facing", "60", "24")]
+    [InlineData("SKU: ST60HOD\nStyle: See Through", "STOD", "60", "24")]
+    [InlineData("Style: Left Corner\nModel: LDVLC140H", "Large Left Corner", "140", "24")]
+    [InlineData("Style: See Through\nSKU: DVPAST", "STPASS", "30", "60")]
+    [InlineData("Model: DVTRA42\nStyle: Traditional Summit", "Traditional", "42", "")]
+    public void SkuAndStyleIdentifyOneFireplaceInEitherOrder(string fields, string model, string width, string height)
+    {
+        var unit = Assert.Single(Analyze(fields).Units);
+        Assert.Empty(unit.Warnings);
+        Assert.Equal(model, unit.Request.Model);
+        Assert.Equal(width, unit.Request.Size);
+        Assert.Equal(height, unit.Request.GlassHeight);
+    }
+
+    [Theory]
+    [InlineData("Model: DVFF60H\nStyle: See Through")]
+    [InlineData("Style: Outdoor Vent Free Front Facing\nSKU: DVFF60H")]
+    [InlineData("Model: VFF60H\nFireplace Style: Indoor Front Facing")]
+    [InlineData("Style: Front Facing\nSKU: DVFF60H\nWidth: 70")]
+    public void InconsistentFieldsStillNeedReview(string fields)
+    {
+        Assert.NotEmpty(Assert.Single(Analyze(fields).Units).Warnings);
+    }
+
+    [Fact]
+    public void StyleAndSkuPairsStayInTheirOwnRooms()
+    {
+        var analysis = Analyze("Kitchen: DVFF60H\nStyle: Front Facing\nSummit Burner\nOffice: DVFF60H\nStyle: Front Facing\nBirchwood");
+        Assert.Empty(analysis.Warnings);
+        Assert.Collection(analysis.Units, first =>
+        {
+            Assert.Equal("Kitchen", first.Request.FireplaceLocation);
+            Assert.DoesNotContain("Birchwood", first.RawText, StringComparison.Ordinal);
+        }, second =>
+        {
+            Assert.Equal("Office", second.Request.FireplaceLocation);
+            Assert.DoesNotContain("Summit", second.RawText, StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public void RemovalAndInclusionCanBeMixedInOneSentence()
     {

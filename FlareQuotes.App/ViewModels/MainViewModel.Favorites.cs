@@ -28,7 +28,7 @@ public sealed partial class MainViewModel
 
     private static readonly ProtectedJsonFileStore FavoriteStore = new("Fireplace favorites");
     private string? _favoritesPath;
-    private string FavoritesPath => _favoritesPath ??= Path.Combine(AppPaths.Root, "fireplace_favorites.json.dpapi");
+    private string FavoritesPath => _favoritesPath ??= Path.Join(AppPaths.Root, "fireplace_favorites.json.dpapi");
     private bool _favoritesUnavailable;
 
     // Read on menu open or edit only, including changes made in another open window.

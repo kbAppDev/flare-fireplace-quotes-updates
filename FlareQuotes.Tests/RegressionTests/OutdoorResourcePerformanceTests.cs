@@ -6,7 +6,7 @@ namespace FlareQuotes.Tests.RegressionTests;
 
 public sealed class OutdoorResourcePerformanceTests
 {
-    private static readonly string PricingPath = Path.Combine(AppContext.BaseDirectory, "LocalData", "pricing.xlsx");
+    private static readonly string PricingPath = Path.Join(AppContext.BaseDirectory, "LocalData", "pricing.xlsx");
 
     [Fact]
     public async Task VentFreeUnitsShareOneValidatedWorkbookWithinEachQuote()

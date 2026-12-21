@@ -263,7 +263,14 @@ internal static class UiSnapshotCapture
                 throw new InvalidOperationException("Pasted selections need field indicators and an undo action.");
             AssertWithinRoot(renderWindow.FavoritesButton, mainFrame, "Fireplace favorites");
             AssertWithinRoot(renderWindow.UndoQuoteButton, mainFrame, "Undo auto-fill");
+            ValidateSelectionChipAlignment(renderWindow, mainFrame);
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "auto-fill-minimum.png"));
+            ApplySnapshotTheme(renderWindow, dark: false);
+            ArrangeAtSize(mainFrame, 1180, 760);
+            ValidateSelectionChipAlignment(renderWindow, mainFrame);
+            SaveVisual(mainFrame, Path.Join(snapshotDirectory, "selection-chips-light.png"));
+            ApplySnapshotTheme(renderWindow, dark: true);
+            ArrangeAtSize(mainFrame, 1180, 760);
             renderWindow.RequestToggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
             mainFrame.UpdateLayout();
             if (viewModel.IsRequestCollapsed || requestBox.Text != requestText ||
@@ -567,6 +574,35 @@ internal static class UiSnapshotCapture
         scroller.ScrollToVerticalOffset(Math.Max(0,
             scroller.VerticalOffset + lastSelectionBottom - viewportBottom + 1));
         root.UpdateLayout();
+    }
+
+    private static void ValidateSelectionChipAlignment(MainWindow window, FrameworkElement root)
+    {
+        var chips = FindVisualElements<Border>(BonfireBuilderScroller(window))
+            .Where(border => border.Tag is "SelectedFeatureChip" or "SelectedAdditionalClassicMediaChip" or "SelectedPremiumMediaChip")
+            .ToArray();
+        if (chips.Count(chip => chip.Tag is "SelectedFeatureChip") != 2 || chips.All(chip => chip.Tag is not "SelectedPremiumMediaChip"))
+            throw new InvalidOperationException("Expected two features and premium media in the quote builder.");
+
+        foreach (var chip in chips)
+        {
+            var label = FindVisualElements<TextBlock>(chip).Single();
+            var remove = FindVisualElements<Button>(chip).Single();
+            var cross = FindVisualElements<System.Windows.Shapes.Path>(remove).Single();
+            var active = remove.IsEnabled && remove.Command is not null &&
+                ReferenceEquals(remove.CommandParameter, chip.DataContext);
+            if (string.IsNullOrWhiteSpace(label.Text) || !active || remove.ActualWidth < 23 || remove.ActualHeight < 23)
+                throw new InvalidOperationException("The chip needs a label and an active remove button for its own selection.");
+            var outer = VisualBounds(chip, root);
+            var text = VisualBounds(label, root);
+            var icon = VisualBounds(cross, root);
+            var button = VisualBounds(remove, root);
+            var center = outer.Top + outer.Height / 2;
+            AssertRange(text.Top + text.Height / 2 - center, -1, 1, "Chip label vertical alignment");
+            AssertRange(icon.Top + icon.Height / 2 - center, -1, 1, "Chip cross vertical alignment");
+            AssertRange(icon.Left + icon.Width / 2 - button.Left - button.Width / 2, -1, 1, "Chip cross horizontal alignment");
+            AssertRange(text.Left - outer.Left - (outer.Right - icon.Right), -2, 2, "Chip side insets");
+        }
     }
 
     private static ScrollViewer BonfireBuilderScroller(MainWindow window)
