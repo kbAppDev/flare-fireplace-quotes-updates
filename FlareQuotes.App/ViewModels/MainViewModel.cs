@@ -43,7 +43,7 @@ public sealed partial class MainViewModel : ObservableObject
     private string _fireplaceLocation = string.Empty;
     private int _fireplaceQuantity = 1;
     private string _leadTime = "3-5 Business Days";
-    private string _statusMessage = "Ready. Paste a quote request to begin.";
+    private string _statusMessage = "Ready. Choose a style or paste a quote request.";
     private string _gmailStatusText = InitialGmailStatusText();
     private string _featureSearch = string.Empty;
     private string _classicMediaSearch = string.Empty;
@@ -752,7 +752,7 @@ public sealed partial class MainViewModel : ObservableObject
                                                 ? TraditionalFireplaceModel.IsBonfire(Model)
                                                       ? "Traditional Bonfire"
                                                       : "Traditional Summit"
-                                                : HasSelectedStyle ? SelectedStyleName : "Current fireplace";
+                                                : HasSelectedStyle ? SelectedStyleName : "Choose a style or enter a model code";
     public string LeadTimeDropdownButtonText => string.IsNullOrWhiteSpace(LeadTime) ? "Select Lead Time" : LeadTime;
     public string FireplaceQuoteSummary =>
         Fireplaces.Count == 0 ? "No fireplaces added yet."
@@ -964,6 +964,34 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(ActivePriceBookLabel));
     }
 
+    // Called only after a paste into an empty request box. Never replace a draft or
+    // treat typing, restoring a quote or editing the original request as a new import.
+    public async Task AutoFillNewPasteAsync()
+    {
+        if (!AutoFillCommand.CanExecute(null) || WorkflowStage != QuoteWorkflowStage.Review ||
+            string.IsNullOrWhiteSpace(RawRequest) || FireplaceQuantity != 1 ||
+            LeadTime != "3-5 Business Days" || !string.IsNullOrWhiteSpace(CustomLeadTime) ||
+            HasUnfinishedQuoteContent(CaptureUnfinishedQuoteState(), includeRequest: false))
+            return;
+        // Multiple model lines may have separate option lists. Keep them visible for review.
+        if (Regex.Count(RawRequest, @"(?im)^[ \t]*(?:fireplace[ \t]+)?(?:model|style)[ \t]*:") > 1)
+        {
+            StatusMessage = "Multiple fireplaces found. Review one request at a time before using Auto-fill.";
+            return;
+        }
+        var parsed = _parser.Parse(RawRequest);
+        if (string.IsNullOrWhiteSpace(parsed.Model) || FireplaceModelClassifier.PricingIssue(parsed.Model).Length > 0)
+            return;
+        await FillRequestAsync(parsed);
+        if (!HasCompleteSelection)
+        {
+            IsRequestCollapsed = false;
+            if (ModelPricingIssue.Length == 0)
+                ValidatePickerSelection(true);
+            StatusMessage = ModelPricingIssue;
+        }
+    }
+
     private async Task AutoFillAsync()
     {
         if (string.IsNullOrWhiteSpace(RawRequest))
@@ -971,8 +999,12 @@ public sealed partial class MainViewModel : ObservableObject
             IsRequestCollapsed = false;
             return;
         }
+        await FillRequestAsync(_parser.Parse(RawRequest));
+    }
+
+    private async Task FillRequestAsync(QuoteRequest parsed)
+    {
         ValidatePickerSelection(false);
-        var parsed = _parser.Parse(RawRequest);
         FireplaceQuantity = 1;
         DiscountPercentText = string.Empty;
         ProjectName = parsed.ProjectName;
@@ -991,6 +1023,7 @@ public sealed partial class MainViewModel : ObservableObject
             ClearPremiumMediaSelections();
             ClearAdditionalClassicMedia();
             ClassicMediaChoice = null;
+            ResetStylePicker();
             StatusMessage = "Commercial fireplace models are discontinued and cannot be quoted.";
             UpdateStatusCards();
             return;
@@ -1005,8 +1038,12 @@ public sealed partial class MainViewModel : ObservableObject
         }
         else
         {
-            Model = !string.IsNullOrWhiteSpace(parsed.Model) && FireplaceModelClassifier.PricingIssue(parsed.Model).Length > 0
-                ? parsed.Model : FirstNonBlank(ExtractIndoorOutdoorSeeThroughModelCode(RawRequest), parsed.Model);
+            // Give an explicit model priority over codes mentioned elsewhere in forwarded mail.
+            Model = string.IsNullOrWhiteSpace(parsed.Model)
+                ? ExtractIndoorOutdoorSeeThroughModelCode(RawRequest)
+                : IsIndoorOutdoorSeeThroughModelCode(parsed.Model)
+                    ? FirstNonBlank(ExtractIndoorOutdoorSeeThroughModelCode(parsed.Model), parsed.Model)
+                    : parsed.Model;
             Size = parsed.Size;
             GlassHeight = FirstNonBlank(NormalizeGlassHeightAlias(parsed.GlassHeight),
                 ExtractGlassHeightFromModelCode(parsed.Model), ExtractGlassHeightFromModelCode(RawRequest));
@@ -1014,7 +1051,7 @@ public sealed partial class MainViewModel : ObservableObject
         ApplyPassageDefaultsForModel(Model);
         FireplaceLocation = parsed.FireplaceLocation;
         LeadTime = "3-5 Business Days";
-        var type = DetectType(parsed.Model, parsed.Size);
+        var type = DetectType(Model, Size);
         RefreshSelectionOptions(preserveSelected: false, forceType: type);
         ClearFeatureSelections();
         var selectionModel = IsFourSided && ConfigurationIssue(Model, Size, GlassHeight).Length == 0
@@ -1034,8 +1071,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsRequestCollapsed = ModelPricingIssue.Length == 0 &&
                              (!string.IsNullOrWhiteSpace(Model) || !string.IsNullOrWhiteSpace(ProjectName) ||
                               !string.IsNullOrWhiteSpace(ClientName) || !string.IsNullOrWhiteSpace(Email));
-        if (IsRequestCollapsed)
-            IsStylePickerOpen = string.IsNullOrWhiteSpace(Model);
+        IsStylePickerOpen = !HasSelectedStyle;
         StatusMessage = ModelPricingIssue is { Length: > 0 } issue ? issue
                         : selectionCount == 0 ? "Auto-fill complete. Manual selections remain available."
                                             : $"Auto-fill complete. Auto-selected {selectionCount} selection(s).";
@@ -1104,7 +1140,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         ValidatePickerSelection(false);
         IsRequestCollapsed = false;
-        IsStylePickerOpen = false;
+        ResetStylePicker();
         SetRecallBaseline(null);
         _useCompletedQuoteForMessages = false;
         EndFireplaceEdit();
@@ -1131,7 +1167,7 @@ public sealed partial class MainViewModel : ObservableObject
         _lastPricedQuote = null;
         NotifyFireplaceContextChanged();
         OnPropertyChanged(nameof(FireplaceQuoteSummary));
-        StatusMessage = "Ready. Paste a quote request to begin.";
+        StatusMessage = "Ready. Choose a style or paste a quote request.";
         UpdateStatusCards();
         FireplacePhotoPaths.Clear();
         ManualPhotoAttachmentPath = string.Empty;
@@ -3224,6 +3260,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void ClearCurrentFireplaceInputs()
     {
         ValidatePickerSelection(false);
+        IsStylePickerOpen = true;
         var canceledEdit = IsEditingFireplace;
         EndFireplaceEdit();
         Model = Size = GlassHeight = FireplaceLocation = string.Empty;
@@ -3273,6 +3310,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
 
         ValidatePickerSelection(false);
+        IsStylePickerOpen = false;
         _editingFireplace = fireplace;
         OnPropertyChanged(nameof(IsEditingFireplace));
         OnPropertyChanged(nameof(AddFireplaceButtonText));
@@ -3404,7 +3442,7 @@ public sealed partial class MainViewModel : ObservableObject
                                        : CanGeneratePreview ? "Draft ready to preview"
                                                             : "Add a fireplace to continue";
     public string ReadyToGenerateDetail =>
-        _pickerDimensionIssue.Length > 0 ? "Select a size below the model or enter it directly."
+        _pickerDimensionIssue.Length > 0 ? "Choose an available dimension or enter it directly."
         : ModelPricingIssue is { Length: > 0 } issue ? issue
         : HasInvalidDiscount ? DiscountValidationMessage
         : HasDiscontinuedCommercialSelection ? "Remove the discontinued Commercial fireplace"
@@ -3609,7 +3647,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var compact = Regex.Replace(value ?? string.Empty, @"[^A-Za-z0-9]", string.Empty).ToUpperInvariant();
 
-        return Regex.IsMatch(compact, @"^DV(?:FF|ST|LC|RC|DC|RD)\d{2,3}(?:EH|E|H|R)$") ||
+        return Regex.IsMatch(compact, @"^(?:DV)?ST\d{2,3}(?:EH|E|H|R)?(?:OD|IO)$") ||
+               Regex.IsMatch(compact, @"^DV(?:FF|ST|LC|RC|DC|RD)\d{2,3}(?:EH|E|H|R)$") ||
                Regex.IsMatch(compact, @"^(?:VFFF|VFST|VFLC|VFRC|VFDC|VFF|VST|VLC|VRC|VDC)\d{2,3}(?:EH|H|R)?$") ||
                Regex.IsMatch(compact, @"^LDV(?:FF|LC|RC|DC)\d{3}H?$") ||
                Regex.IsMatch(compact, @"^(?:DVTRA|TRA|TR)\d{2,3}$") ||
@@ -3683,15 +3722,10 @@ public sealed partial class MainViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(text))
             return string.Empty;
 
-        var direct = Regex.Match(text, @"(?i)\b(ST[-\s]*(?:OD|IO)|ST[-\s]*PASS[-\s]*(?:OD|IO))\b");
-
-        if (direct.Success)
-            return Regex.Replace(direct.Groups[1].Value, @"[^A-Za-z0-9]+", string.Empty).ToUpperInvariant();
-
-        var compact = Regex.Replace(text, @"[^A-Za-z0-9]+", string.Empty).ToUpperInvariant();
-        var compactMatch = Regex.Match(compact, @"(ST(?:OD|IO)|STPASS(?:OD|IO))", RegexOptions.IgnoreCase);
-
-        return compactMatch.Success ? compactMatch.Value.ToUpperInvariant() : string.Empty;
+        // Keep token boundaries. Compacting an entire email turns "questions" into an STIO match.
+        var match = Regex.Match(text, @"\bST[\p{Pd} \t_]*(?:PASS[\p{Pd} \t_]*)?(?:OD|IO)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return Regex.Replace(match.Value, @"[^A-Za-z0-9]+", string.Empty).ToUpperInvariant();
     }
 
     private static string ModelForQuotePreservingOdIo(string? model, FireplaceType type, string? size,
@@ -4198,6 +4232,8 @@ public sealed partial class MainViewModel : ObservableObject
     private void ClearQuoteAfterSuccessfulEmail()
     {
         ValidatePickerSelection(false);
+        IsRequestCollapsed = false;
+        ResetStylePicker();
         SetRecallBaseline(null);
         EndFireplaceEdit();
         RawRequest = ProjectName = ClientName = Email = Phone = Postal = InstallDate = Model = Size = GlassHeight =
@@ -4247,6 +4283,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         ValidatePickerSelection(false);
+        IsStylePickerOpen = string.IsNullOrWhiteSpace(snapshot.Model);
         RawRequest = snapshot.RawRequest;
         ProjectName = snapshot.ProjectName;
         ClientName = snapshot.ClientName;

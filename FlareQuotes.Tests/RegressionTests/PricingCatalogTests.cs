@@ -24,7 +24,7 @@ public sealed class PricingCatalogTests
     public async Task DefaultModelLookupUsesThePublished2027Msrp()
     {
         var request = new QuoteRequest { Model = "DVFF60R", Size = "60", GlassHeight = "16" };
-        var result = await new ClosedXmlPriceBookService().FindBaseModelAsync(request, TestContext.Current.CancellationToken);
+        var result = await new ClosedXmlPriceBookService().FindBaseModelAsync(request, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(result.Found, result.Reason);
         Assert.Equal("DVFF60R", result.Row?.Sku);

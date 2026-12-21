@@ -9,8 +9,8 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="VisibleWhenTrue" />
         <Style x:Key="SizeChoice" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="MinHeight" Value="26" />
-            <Setter Property="Height" Value="26" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Height" Value="30" />
             <Setter Property="MinWidth" Value="38" />
             <Setter Property="Padding" Value="6,2" />
             <Setter Property="Margin" Value="0,2,4,2" />
@@ -25,8 +25,9 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
                     <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
-                    <Setter Property="Background" Value="{DynamicResource FlareFeatureChipBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource FlareTextBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource FlareAccentBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource FlareAccentTextBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
                     <Setter Property="AutomationProperties.ItemStatus" Value="Selected" />
                 </DataTrigger>
             </Style.Triggers>
@@ -310,14 +311,18 @@
                             <StackPanel>
 
                                 <DockPanel LastChildFill="True" Margin="0,0,0,0">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource HelpButton}" ToolTip="Paste a customer email or request, then choose Auto-fill. You can review every field before generating a quote." AutomationProperties.Name="Help with customer request" Margin="10,0,0,0" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource HelpButton}" ToolTip="Paste a request into a blank quote to fill it automatically. To replace existing details, choose Auto-fill." AutomationProperties.Name="Help with customer request" Margin="10,0,0,0" />
                                 <TextBlock Text="Customer request" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </DockPanel>
                             </StackPanel>
                         </Border>
                         <Grid Grid.Row="1" Margin="14,12">
-                            <TextBox x:Name="RequestTextBox" Text="{Binding RawRequest, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="14,12" AutomationProperties.Name="Pasted quote request" ToolTip="Paste the customer email or request, then choose Auto-fill to fill the quote fields." />
-                            <TextBlock Text="Paste a customer email or quote request here." TextWrapping="Wrap" Margin="15,13"
+                            <TextBox x:Name="RequestTextBox" DataObject.Pasting="RequestTextBox_Pasting" Text="{Binding RawRequest, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="14,12" AutomationProperties.Name="Pasted quote request" ToolTip="Paste a request to fill a new quote. Press Ctrl+Enter to run Auto-fill after edits.">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Gesture="Ctrl+Enter" Command="{Binding AutoFillCommand}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <TextBlock Text="Paste a quote request here to fill a new quote automatically." TextWrapping="Wrap" Margin="15,13"
                                        IsHitTestVisible="False" VerticalAlignment="Top">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
@@ -356,7 +361,7 @@
                                     </Button.ContextMenu>
                                 </Button>
                                 <Button Content="Clear" Command="{Binding ClearCommand}" MinWidth="54" Padding="7,4" Height="34" Margin="0,0,8,0" ToolTip="Clear this entire quote and start over" />
-                                <Button Command="{Binding AutoFillCommand}" MinWidth="82" Padding="8,4" Height="34">
+                                <Button Command="{Binding AutoFillCommand}" ToolTip="Fill the quote from this request (Ctrl+Enter)" MinWidth="82" Padding="8,4" Height="34">
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
                                             <Setter Property="Content" Value="Auto-fill" />
@@ -457,10 +462,20 @@
                                                 </Grid.RowDefinitions>
                                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Fireplace" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                                                    <ToggleButton Content="Choose style" Padding="8,4" Margin="0,0,6,0" MinHeight="32" Height="32"
+                                                    <ToggleButton x:Name="StyleToggle" Padding="8,4" Margin="0,0,6,0" MinHeight="32" Height="32"
                                                                   IsChecked="{Binding IsStylePickerOpen, Mode=TwoWay}"
                                                                   AutomationProperties.Name="Choose a fireplace style"
-                                                                  ToolTip="Choose a fireplace family and style or type a model code below." />
+                                                                  ToolTip="Browse fireplace styles without changing your selection.">
+                                                        <ToggleButton.Style>
+                                                            <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                                                                <Setter Property="Content" Value="Choose style" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasSelectedStyle}" Value="True"><Setter Property="Content" Value="Change style" /></DataTrigger>
+                                                                    <Trigger Property="IsChecked" Value="True"><Setter Property="Content" Value="Hide styles" /></Trigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </ToggleButton.Style>
+                                                    </ToggleButton>
                                                     <Button Content="Clear current" Padding="7,4" Command="{Binding ClearCurrentFireplaceCommand}" Style="{StaticResource QuietButton}" Height="32" Margin="0,0,6,0" AutomationProperties.Name="Clear current fireplace" />
                                                     <Button x:Name="AddFireplaceButton" Padding="9,5" Content="{Binding AddFireplaceButtonText}" Command="{Binding AddFireplaceCommand}" Style="{StaticResource PrimaryButton}" Height="32" AutomationProperties.Name="Add or save current fireplace" ToolTip="Add the current fireplace to the quote, or save changes to the selected fireplace." />
                                                 </StackPanel>
@@ -516,6 +531,8 @@
                                                                                 <Style.Triggers>
                                                                                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                                                         <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                                                        <Setter Property="Background" Value="{DynamicResource FlareFeatureChipBrush}" />
+                                                                                        <Setter Property="AutomationProperties.ItemStatus" Value="Selected" />
                                                                                     </DataTrigger>
                                                                                 </Style.Triggers>
                                                                             </Style>
@@ -541,7 +558,9 @@
                                                         </Border>
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding CurrentFireplaceHeading}" TextWrapping="Wrap" FontWeight="SemiBold" />
-
+                                                            <TextBlock Visibility="{Binding HasSelectedStyle, Converter={StaticResource VisibleWhenTrue}}"
+                                                                       TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="11.5" Margin="0,3,0,0"
+                                                                       ToolTip="Base MSRP is per fireplace before discounts, optional features and media. Preview shows final pricing."><Run Text="{Binding PickerSummary, Mode=OneWay}" /><Run x:Name="PickerPrice" /></TextBlock>
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                                                             <TextBlock Text="Qty" Style="{StaticResource MutedText}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,7,0" />
@@ -595,33 +614,11 @@
                                                         </StackPanel>
                                                     </Grid>
 
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="1.15*" /><ColumnDefinition Width="12" />
-                                                            <ColumnDefinition Width="0.8*" /><ColumnDefinition Width="12" />
-                                                            <ColumnDefinition Width="0.8*" /><ColumnDefinition Width="12" />
-                                                            <ColumnDefinition Width="1.1*" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <StackPanel Grid.Column="0"><TextBlock Text="Model" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Padding="5,4" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" ToolTip="Choose a style or enter a model name or code such as DVFS70EH. Traditional Bonfire uses TRA-BON-42 or TRA-BON-46." AutomationProperties.Name="Fireplace model" /></StackPanel>
-                                                        <StackPanel Grid.Column="2"><TextBlock Text="Size" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding Size, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Fireplace size" /></StackPanel>
-                                                        <StackPanel Grid.Column="4"><StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding IsTraditionalStyle}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style><TextBlock Text="Glass height" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding GlassHeight, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Fireplace glass height" /></StackPanel>
-                                                        <StackPanel>
-                                                            <StackPanel.Style>
-                                                                <Style TargetType="StackPanel">
-                                                                    <Setter Property="Grid.Column" Value="6" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsTraditionalStyle}" Value="True">
-                                                                            <Setter Property="Grid.Column" Value="4" />
-                                                                            <Setter Property="Grid.ColumnSpan" Value="3" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </StackPanel.Style>
-                                                            <TextBlock Text="Location" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Padding="5,4" Text="{Binding FireplaceLocation, UpdateSourceTrigger=PropertyChanged}" ToolTip="Name the room or area, for example Living Room or Patio" AutomationProperties.Name="Fireplace location" /></StackPanel>
-                                                    </Grid>
-
-                                                    <DockPanel Visibility="{Binding HasWidthChoices, Converter={StaticResource VisibleWhenTrue}}" Margin="0,6,0,0">
-                                                        <TextBlock DockPanel.Dock="Left" Text="Width" Width="50" Style="{StaticResource MutedText}" VerticalAlignment="Center" FontSize="11" />
+                                                    <DockPanel Visibility="{Binding ShowWidthRow, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,5">
+                                                        <TextBlock DockPanel.Dock="Left" Text="Width" Width="50" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold" />
+                                                        <TextBox DockPanel.Dock="Right" Text="{Binding Size, UpdateSourceTrigger=PropertyChanged}" Width="46" Margin="4,0,0,0"
+                                                                 TextAlignment="Center" Padding="3" Height="30" MinHeight="30" VerticalAlignment="Center"
+                                                                 AutomationProperties.Name="Fireplace size" ToolTip="Enter width in inches" />
                                                         <ItemsControl x:Name="WidthOptions" ItemsSource="{Binding WidthChoices}">
                                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                             <ItemsControl.ItemTemplate>
@@ -633,25 +630,41 @@
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
                                                     </DockPanel>
-                                                    <DockPanel Margin="0,5,0,0">
-                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
-                                                            <TextBlock Text="Base discount (%)" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,9,0" />
-                                                            <TextBox x:Name="DiscountPercentBox" Width="68" Padding="7,3" Text="{Binding DiscountPercentText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Base fireplace discount percent" AutomationProperties.HelpText="Enter zero to one hundred. Decimals are allowed. Blank means no discount." ToolTip="Percentage off this fireplace's base price. Features, media, and included outdoor kits remain at full price." />
-                                                        </StackPanel>
-                                                        <DockPanel Visibility="{Binding HasGlassChoices, Converter={StaticResource VisibleWhenTrue}}" VerticalAlignment="Center">
-                                                            <TextBlock DockPanel.Dock="Left" Text="Glass" Width="50" Style="{StaticResource MutedText}" VerticalAlignment="Center" FontSize="11" />
-                                                            <ItemsControl x:Name="GlassOptions" ItemsSource="{Binding GlassChoices}">
-                                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate>
-                                                                        <Button Content="{Binding Name}" Style="{StaticResource SizeChoice}"
-                                                                                Command="{Binding DataContext.ChooseGlassCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                                CommandParameter="{Binding Value}" AutomationProperties.Name="{Binding Value, StringFormat='Glass {0} inches'}" />
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                        </DockPanel>
+                                                    <DockPanel Visibility="{Binding ShowGlassRow, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,5">
+                                                        <TextBlock DockPanel.Dock="Left" Text="Glass" Width="50" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold" />
+                                                        <TextBox DockPanel.Dock="Right" Text="{Binding GlassHeight, UpdateSourceTrigger=PropertyChanged}" Width="46" Margin="4,0,0,0"
+                                                                 TextAlignment="Center" Padding="3" Height="30" MinHeight="30" VerticalAlignment="Center"
+                                                                 AutomationProperties.Name="Fireplace glass height" ToolTip="Enter glass height in inches" />
+                                                        <ItemsControl x:Name="GlassOptions" ItemsSource="{Binding GlassChoices}">
+                                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Button Content="{Binding Name}" Style="{StaticResource SizeChoice}"
+                                                                            Command="{Binding DataContext.ChooseGlassCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                            CommandParameter="{Binding Value}" AutomationProperties.Name="{Binding Value, StringFormat='Glass {0} inches'}" />
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
                                                     </DockPanel>
+                                                    <Grid Margin="0,4,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="1.2*" /><ColumnDefinition Width="12" />
+                                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="12" />
+                                                            <ColumnDefinition Width="100" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <TextBlock Text="Model or code" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                                            <TextBox Padding="5,4" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" ToolTip="Choose a style or enter a model name or code such as DVFS70EH. Traditional Bonfire uses TRA-BON-42 or TRA-BON-46." AutomationProperties.Name="Fireplace model" />
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2">
+                                                            <TextBlock Text="Location" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                                            <TextBox Padding="5,4" Text="{Binding FireplaceLocation, UpdateSourceTrigger=PropertyChanged}" ToolTip="Name the room or area, for example Living Room or Patio" AutomationProperties.Name="Fireplace location" />
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="4">
+                                                            <TextBlock Text="Base discount (%)" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                                            <TextBox x:Name="DiscountPercentBox" Padding="7,3" Text="{Binding DiscountPercentText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Base fireplace discount percent" AutomationProperties.HelpText="Enter zero to one hundred. Decimals are allowed. Blank means no discount." ToolTip="Percentage off this fireplace's base price. Features, media, and included outdoor kits remain at full price." />
+                                                        </StackPanel>
+                                                    </Grid>
                                                     <TextBlock Visibility="{Binding HasInvalidDiscount, Converter={StaticResource VisibleWhenTrue}}" Text="{Binding DiscountValidationMessage}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
 
                                                     <Grid Margin="0,12,0,0">

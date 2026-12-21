@@ -482,7 +482,7 @@ public sealed class UnfinishedQuoteAutosaveTests
         public Task<IReadOnlyList<ResourceLinkSet>>? PendingResourceLinks { get; set; }
         public Task<PriceBookWorkbook> LoadAsync(string path, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PriceBookWorkbook());
-        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request,
+        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request, string? pricingPath = null,
             CancellationToken cancellationToken = default) => Task.FromResult(new PriceBookMatch());
         public Task<PriceBookMatch> FindFeaturePriceAsync(QuoteRequest request, FeatureOption feature,
             CancellationToken cancellationToken = default) => Task.FromResult(new PriceBookMatch());

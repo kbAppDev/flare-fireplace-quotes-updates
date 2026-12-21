@@ -174,10 +174,10 @@ internal static class UiSnapshotCapture
 
             viewModel.ClearCommand.Execute(null);
             viewModel.WorkflowStage = QuoteWorkflowStage.Review;
-            viewModel.RawRequest = "Model: DVFS70EH\nLocation: Great Room\nPassive Double Glass and Summit Burner";
-            viewModel.ProjectName = "Lakeview Renovation";
-            viewModel.FireplaceLocation = "Great Room";
-            viewModel.IsStylePickerOpen = true;
+            if (viewModel.RawRequest.Length > 0)
+                throw new InvalidOperationException("Clear should leave the request box empty.");
+            if (!viewModel.IsStylePickerOpen || viewModel.IsRequestCollapsed)
+                throw new InvalidOperationException("New quotes must show both the style cards and the request box.");
             ArrangeAtSize(mainFrame, 1480, 920);
             var picker = renderWindow.IndoorStylePicker;
             var fourSidedButton = FindVisualElements<Button>(picker)
@@ -190,6 +190,8 @@ internal static class UiSnapshotCapture
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-picker.png"));
             ArrangeAtSize(mainFrame, 1180, 760);
             SaveVisual(mainFrame, Path.Join(snapshotDirectory, "four-sided-picker-minimum.png"));
+            viewModel.ProjectName = "Lakeview Renovation";
+            viewModel.FireplaceLocation = "Great Room";
             fourSidedButton.Command.Execute(fourSidedButton.CommandParameter);
             mainFrame.UpdateLayout();
             var widthButton = FindVisualElements<Button>(renderWindow.WidthOptions)
@@ -217,7 +219,23 @@ internal static class UiSnapshotCapture
             if (optionButton?.Command != viewModel.ToggleFeatureCommand || optionButton?.CommandParameter != optionButton?.DataContext)
                 throw new InvalidOperationException("The grouped option menu did not bind to the selection command.");
             SaveVisual(optionPanel, Path.Join(snapshotDirectory, "features-menu.png"));
-            await viewModel.AutoFillCommand.ExecuteAsync(null);
+            // Exercise the routed paste handler without reading or changing the user's clipboard.
+            viewModel.ClearCommand.Execute(null);
+            mainFrame.UpdateLayout();
+            const string requestText = "Model: DVFS70EH\r\nLocation: Great Room\r\nPassive Double Glass and Summit Burner\r\nPremium Media: Birchwood";
+            var requestBox = renderWindow.RequestTextBox;
+            requestBox.RaiseEvent(new DataObjectPastingEventArgs(new DataObject(DataFormats.UnicodeText, requestText),
+                false, DataFormats.UnicodeText));
+            requestBox.SetCurrentValue(TextBox.TextProperty, requestText);
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
+            if (!viewModel.IsFourSided || viewModel.IsStylePickerOpen || viewModel.SelectedFeatures.Count != 2 ||
+                viewModel.SelectedPremiumMedia.SingleOrDefault()?.Key != "birchwood" ||
+                viewModel.Size != "70" || viewModel.GlassHeight != "30")
+                throw new InvalidOperationException("Pasting into a blank quote did not select the requested fireplace and extras.");
+            for (var attempt = 0; attempt < 100 && renderWindow.PickerPrice.Text.Length == 0; attempt++)
+                await Task.Delay(50);
+            if (!renderWindow.PickerPrice.Text.Contains("DVFS70EH", StringComparison.Ordinal))
+                throw new InvalidOperationException("The selector did not display the workbook SKU after paste.");
             ArrangeAtSize(mainFrame, 1180, 760);
             builder.ScrollToHome();
             mainFrame.UpdateLayout();

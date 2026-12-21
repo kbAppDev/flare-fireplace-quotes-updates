@@ -317,11 +317,12 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                sheetName.Contains("Calculation", StringComparison.OrdinalIgnoreCase);
     }
 
-    public async Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request,
+    public async Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request, string? pricingPath = null,
                                                          CancellationToken cancellationToken = default)
     {
-        var path = PricingCatalog.Resolve();
-        var result = await BuildPricedQuoteAsync(request, path, cancellationToken).ConfigureAwait(false);
+        // Browsing styles must stay local. Only a full preview needs resource links.
+        var result = await PriceAsync(request, PricingCatalog.Resolve(pricingPath), includeResources: false,
+            cancellationToken).ConfigureAwait(false);
         var first = result.Fireplaces.FirstOrDefault();
         return first?.BaseLine.Price is null
                    ? new PriceBookMatch { Found = false, Reason = result.Message }
@@ -353,8 +354,12 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                            : new PriceBookMatch { Found = true, Row = row, Reason = "Matched" };
     }
 
-    public async Task<PricedQuoteResult> BuildPricedQuoteAsync(QuoteRequest request, string pricingPath,
-                                                               CancellationToken cancellationToken = default)
+    public Task<PricedQuoteResult> BuildPricedQuoteAsync(QuoteRequest request, string pricingPath,
+                                                         CancellationToken cancellationToken = default) =>
+        PriceAsync(request, pricingPath, includeResources: true, cancellationToken);
+
+    private async Task<PricedQuoteResult> PriceAsync(QuoteRequest request, string pricingPath,
+        bool includeResources, CancellationToken cancellationToken)
     {
         if (request.Fireplaces.Any(fireplace => fireplace.DiscountPercent is < 0m or > 100m))
         {
@@ -429,7 +434,7 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
                                         ? AddPrices(baseRow.Price, includedOutdoorKitRow?.Price)
                                         : null;
             var modelNumber = FirstNonBlank(
-                ResolveModelNumber(workbook, type, inputModel, inputSize, inputGlassHeight),
+                includeResources ? ResolveModelNumber(workbook, type, inputModel, inputSize, inputGlassHeight) : null,
                 BuildModelNumber(type, inputModel, inputSize, inputGlassHeight));
             var description = baseRow?.Description ?? BuildDescription(type, inputModel, inputSize, inputGlassHeight);
             if (fourSided)
@@ -571,8 +576,9 @@ public sealed class ClosedXmlPriceBookService : IPriceBookService
             result.Fireplaces.Add(priced);
         }
 
-        result.ResourceLinks = await ResolveResourceLinksAsync(request, pricingPath, cancellationToken)
-                                    .ConfigureAwait(false);
+        if (includeResources)
+            result.ResourceLinks = await ResolveResourceLinksAsync(request, pricingPath, cancellationToken)
+                .ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(result.Message))
             result.Message = result.Success ? "Pricing complete." : "Pricing completed with missing rows.";
         return result;

@@ -1,3 +1,10 @@
+# 1.74.0
+
+- New quotes open with visual fireplace styles. Choose a style, width and glass height, or enter a model code. Available sizes follow the style.
+- The selected fireplace shows its dimensions, SKU and base MSRP per unit. Generate preview includes quantities, features, media and discounts.
+- Paste a recognized request into a blank quote to fill the fireplace, customer details, features and media automatically. Use Show request to see the original. When work is already in progress, choose Auto-fill or press Ctrl+Enter in the request box to apply it.
+- Auto-fill recognizes width and fireplace style labels, keeps sized indoor/outdoor codes with their outdoor kit and no longer mistakes the word "questions" for a model code.
+
 # 1.73.0
 
 - Auto-fill makes room for your quote by folding the original request away. Choose Show request to bring it back.

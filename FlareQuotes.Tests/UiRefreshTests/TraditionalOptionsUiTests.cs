@@ -88,7 +88,7 @@ public sealed class TraditionalOptionsUiTests
     {
         public Task<PriceBookWorkbook> LoadAsync(string path, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PriceBookWorkbook());
-        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request, CancellationToken cancellationToken = default) =>
+        public Task<PriceBookMatch> FindBaseModelAsync(QuoteRequest request, string? pricingPath = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PriceBookMatch());
         public Task<PriceBookMatch> FindFeaturePriceAsync(QuoteRequest request, FeatureOption feature,
                                                         CancellationToken cancellationToken = default) =>

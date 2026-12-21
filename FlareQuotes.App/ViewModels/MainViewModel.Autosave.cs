@@ -200,13 +200,14 @@ public sealed partial class MainViewModel
         _logger.Warning($"Unfinished quote {action} failed: {SafeForUser(exception.Message)}");
     }
 
-    private static bool HasUnfinishedQuoteContent(UnfinishedQuoteState state) =>
+    private static bool HasUnfinishedQuoteContent(UnfinishedQuoteState state, bool includeRequest = true) =>
+        (includeRequest && !string.IsNullOrWhiteSpace(state.RawRequest)) ||
         state.Fireplaces.Count > 0 || state.CurrentFeatures.Count > 0 || state.CurrentPremiumMedia.Count > 0 ||
         state.CurrentAdditionalClassicMedia.Count > 0 || state.SpecLinks.Count > 0 ||
         state.PhotoPaths.Count > 0 || state.CurrentClassicMedia is not null ||
         new[]
         {
-            state.RawRequest, state.ProjectName, state.ClientName, state.Email, state.Phone, state.Postal,
+            state.ProjectName, state.ClientName, state.Email, state.Phone, state.Postal,
             state.InstallDate, state.Model, state.Size, state.GlassHeight, state.FireplaceLocation,
             state.DiscountPercentText, state.DiscountTerms,
             state.ManualUrlToolName, state.ManualUrlValue, state.ManualPhotoPath

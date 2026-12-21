@@ -24,8 +24,8 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
         request.ProjectAddress = FindValue(rawText, "Project Address", "Address");
         request.InstallDate = FindValue(rawText, "Estimated Install Date", "Install Date");
         request.FireplaceLocation = FindValue(rawText, "Fireplace Location", "Location");
-        request.Model = FindValue(rawText, "Model", "Fireplace Model", "Style");
-        request.Size = CleanInches(FindValue(rawText, "Size", "Length"));
+        request.Model = FindValue(rawText, "Model", "Fireplace Model", "Fireplace Style", "Style");
+        request.Size = CleanInches(FindValue(rawText, "Size", "Fireplace Size", "Fireplace Width", "Width", "Length"));
         var labeledHeight = NormalizeGlassHeight(FindValue(rawText, "Glass Height", "Height"));
         request.GlassHeight = FirstNonBlank(labeledHeight, ExtractGlassHeightFromModelCode(request.Model),
                                             ExtractGlassHeightFromModelCode(rawText));
@@ -109,6 +109,7 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
                  {
                      "(?i)" + FireplaceModelClassifier.CommercialSkuPattern,
                      @"(?i)\b(?:FLARE[\p{Pd} ]+(?:VFF|VST|VLC|VRC|VDC|FF|ST|LC|RC|DC|RD|TRA)[\p{Pd} ]*\d{2,3}(?:[\p{Pd} ]*(?:EH|E|H|R))?|PASS[\p{Pd} ]*(?:FF|ST)[\p{Pd} ]*30[\p{Pd} ]*EH)\b(?![\p{Pd}]\w)",
+                     @"(?i)\b(?:DV[\p{Pd} ]*)?ST[\p{Pd} ]*\d{2,3}[\p{Pd} ]*(?:EH|E|H|R)?[\p{Pd} ]*(?:OD|IO)\b",
                      @"(?i)\bDV[-\s]*(?:FF|ST|LC|RC|DC|RD)[-\s]*\d{2,3}[-\s]*(?:EH|E|H|R)\b",
                      @"(?i)\b(?:VFFF|VFST|VFLC|VFRC|VFDC|VFF|VST|VLC|VRC|VDC)[-\s]*\d{2,3}(?:[-\s]*(?:EH|H|R))?\b",
                      @"(?i)\bLDV[-\s]*(?:FF|LC|RC|DC)[-\s]*\d{3}(?:[-\s]*H)?\b",
@@ -153,9 +154,14 @@ public sealed class DefaultQuoteRequestParser : IQuoteRequestParser
                 large.Groups["height"].Success ? "24" : string.Empty);
         }
 
+        var indoorOutdoor = Regex.Match(compact, @"^(?:DV)?ST(?<size>\d{2,3})(?<height>EH|E|H|R)?(?<kit>OD|IO)$");
+        if (indoorOutdoor.Success)
+            return new DecodedFireplaceCode("ST" + indoorOutdoor.Groups["kit"].Value,
+                indoorOutdoor.Groups["size"].Value, NormalizeGlassHeight(indoorOutdoor.Groups["height"].Value));
+
         var indoor = Regex.Match(
             compact,
-            @"^DV(?<style>FF|ST|LC|RC|DC|RD)(?<size>\d{2,3})(?<height>EH|E|H|R)$");
+            @"^(?:DV)?(?<style>FF|ST|LC|RC|DC|RD)(?<size>\d{2,3})(?<height>EH|E|H|R)$");
 
         if (indoor.Success)
         {

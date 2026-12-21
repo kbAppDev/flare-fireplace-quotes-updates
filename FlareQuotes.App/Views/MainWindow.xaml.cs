@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private const string DarkThemeName = "dark";
     private const string LightThemeName = "light";
     private bool _isApplyingTheme;
+    private CancellationTokenSource? _pickerPriceLookup;
     private WebView2? _pdfPreviewWebView;
     private Uri? _pdfPreviewDocumentUri;
     private bool _pdfPreviewInitializing;
@@ -59,6 +60,7 @@ public partial class MainWindow : Window
         var viewModel = App.Services.GetRequiredService<MainViewModel>();
         viewModel.PropertyChanged += ViewModel_PropertyChanged;
         DataContext = viewModel;
+        _ = RefreshPickerPriceAsync(viewModel);
 
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
@@ -83,6 +85,7 @@ public partial class MainWindow : Window
     {
         if (DataContext is MainViewModel viewModel)
             viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+        _pickerPriceLookup?.Cancel();
 
         try
         {
@@ -102,10 +105,51 @@ public partial class MainWindow : Window
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (sender is MainViewModel vm && e.PropertyName is nameof(MainViewModel.PickerSummary) or nameof(MainViewModel.ActivePriceBookLabel))
+            _ = RefreshPickerPriceAsync(vm);
         if (e.PropertyName is nameof(MainViewModel.WorkflowStage) or nameof(MainViewModel.GeneratedPdfPath)
                 or nameof(MainViewModel.GeneratedPdfUri))
         {
             _ = Dispatcher.InvokeAsync(async () => await TryLoadPdfPreviewAsync());
+        }
+    }
+
+    private async void RequestTextBox_Pasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (RequestTextBox.Text.Length != 0 || DataContext is not MainViewModel vm)
+            return;
+        // Let WPF finish the normal paste and update the text binding first.
+        await Dispatcher.Yield(DispatcherPriority.DataBind);
+        if (!e.CommandCancelled && RequestTextBox.Text.Length > 0 && RequestTextBox.Text == vm.RawRequest)
+            await vm.AutoFillNewPasteAsync();
+    }
+
+    private async Task RefreshPickerPriceAsync(MainViewModel vm)
+    {
+        _pickerPriceLookup?.Cancel();
+        PickerPrice.Text = string.Empty;
+        if (!vm.HasSelectedStyle)
+            return;
+        using var lookup = new CancellationTokenSource();
+        _pickerPriceLookup = lookup;
+        try
+        {
+            // Several fields change together on Auto-fill. Look up the final selection only.
+            await Task.Delay(180, lookup.Token);
+            var details = await vm.GetPickerBasePriceAsync(lookup.Token);
+            if (!lookup.IsCancellationRequested && details.Length > 0)
+                PickerPrice.Text = "  \u00b7  " + details;
+        }
+        catch (OperationCanceledException) when (lookup.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!lookup.IsCancellationRequested)
+                PickerPrice.Text = "  \u00b7  Check price in preview";
+        }
+        finally
+        {
+            if (_pickerPriceLookup == lookup)
+                _pickerPriceLookup = null;
         }
     }
 
