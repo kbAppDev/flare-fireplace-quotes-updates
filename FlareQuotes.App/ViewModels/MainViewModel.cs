@@ -17,6 +17,14 @@ using FlareQuotes.App.Services;
 
 namespace FlareQuotes.App.ViewModels;
 
+public enum QuoteBuilderView
+{
+    Selector,
+    Request,
+    SideBySide,
+    Compact
+}
+
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly FourSidedFramingGuides? _framingGuides;
@@ -1033,21 +1041,45 @@ public sealed partial class MainViewModel : ObservableObject
         return Regex.IsMatch((value ?? string.Empty).Trim(), @"^\d{5}(?:-\d{4})?$");
     }
 
-    private bool _isRequestSideBySide;
-    public bool IsRequestSideBySide
+    private QuoteBuilderView _builderView = QuoteBuilderView.Selector;
+    public QuoteBuilderView BuilderView
     {
-        get => _isRequestSideBySide;
-        set => SetProperty(ref _isRequestSideBySide, value);
-    }
-
-    private bool _isRequestCollapsed;
-    public bool IsRequestCollapsed
-    {
-        get => _isRequestCollapsed;
+        get => _builderView;
         set
         {
-            if (SetProperty(ref _isRequestCollapsed, value) && value)
-                IsRequestSideBySide = false;
+            if (!SetProperty(ref _builderView, value))
+                return;
+            OnPropertyChanged(nameof(ShowSelector));
+            OnPropertyChanged(nameof(IsAutoView));
+            OnPropertyChanged(nameof(IsRequestCollapsed));
+            OnPropertyChanged(nameof(IsRequestSideBySide));
+        }
+    }
+
+    public bool ShowSelector => BuilderView != QuoteBuilderView.Request;
+    public bool IsAutoView => BuilderView == QuoteBuilderView.Request;
+
+    public bool IsRequestSideBySide
+    {
+        get => BuilderView == QuoteBuilderView.SideBySide;
+        set
+        {
+            if (value)
+                BuilderView = QuoteBuilderView.SideBySide;
+            else if (IsRequestSideBySide)
+                BuilderView = QuoteBuilderView.Compact;
+        }
+    }
+
+    public bool IsRequestCollapsed
+    {
+        get => BuilderView == QuoteBuilderView.Selector;
+        set
+        {
+            if (value)
+                BuilderView = QuoteBuilderView.Selector;
+            else if (IsRequestCollapsed)
+                BuilderView = QuoteBuilderView.Request;
         }
     }
 
@@ -1056,8 +1088,7 @@ public sealed partial class MainViewModel : ObservableObject
         var previous = CaptureQuoteUndo();
         ResetImportTracking();
         ValidatePickerSelection(false);
-        IsRequestCollapsed = false;
-        IsRequestSideBySide = false;
+        BuilderView = QuoteBuilderView.Selector;
         RequestHint = string.Empty;
         ResetStylePicker();
         SetRecallBaseline(null);
@@ -3231,6 +3262,8 @@ public sealed partial class MainViewModel : ObservableObject
         if (fireplace is null)
             return;
 
+        if (!ShowSelector)
+            BuilderView = QuoteBuilderView.Selector;
         ValidatePickerSelection(false);
         IsStylePickerOpen = false;
         _editingFireplace = fireplace;
@@ -4156,8 +4189,7 @@ public sealed partial class MainViewModel : ObservableObject
         ForgetQuoteUndo();
         ResetImportTracking();
         ValidatePickerSelection(false);
-        IsRequestCollapsed = false;
-        IsRequestSideBySide = false;
+        BuilderView = QuoteBuilderView.Selector;
         RequestHint = string.Empty;
         ResetStylePicker();
         SetRecallBaseline(null);
@@ -4266,6 +4298,8 @@ public sealed partial class MainViewModel : ObservableObject
         StatusMessage =
             $"Recalled quote for {snapshot.DisplayName}. Review it before previewing or creating another draft.";
         RestoreRecallWorkflow(snapshot);
+        if (!ShowSelector)
+            BuilderView = QuoteBuilderView.Selector;
         SetRecallBaseline(snapshot.Prices ?? new QuotePriceSnapshot { QuoteDate = snapshot.CreatedAt.ToLocalTime().ToString("d") });
         ScheduleUnfinishedQuoteSave();
         RememberQuoteForUndo(previous, "Undo recall");

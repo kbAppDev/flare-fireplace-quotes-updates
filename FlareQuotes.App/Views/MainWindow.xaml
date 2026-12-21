@@ -8,6 +8,40 @@
         Background="Transparent" AllowsTransparency="False" UseLayoutRounding="True" SnapsToDevicePixels="True">
 
     <Window.Resources>
+        <Style x:Key="BuilderTab" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="GroupName" Value="QuoteEntry" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FlareFocusVisual}" />
+            <Setter Property="Foreground" Value="{DynamicResource FlareMutedTextBrush}" />
+            <Setter Property="Width" Value="106" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="TabSurface" CornerRadius="7" Background="Transparent">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                      Stroke="{TemplateBinding Foreground}" StrokeThickness="1.45"
+                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                           FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabSurface" Property="Background" Value="{DynamicResource ControlHoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource FlareTextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="TabSurface" Property="Background" Value="{DynamicResource FlarePrimaryGreenBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource FlareAccentTextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- The 8px cross sits in a 24px button. Four pixels of outer padding
              beside it provide the same visible inset as the label's 12px. -->
         <Style x:Key="SelectionChip" TargetType="Border">
@@ -392,7 +426,7 @@
                     <ColumnDefinition Width="0.32*" MinWidth="300" MaxWidth="340" />
                 </Grid.ColumnDefinitions>
 
-                <!-- The builder shares one wide column with the request bar. -->
+                <!-- All entry views share the same request, customer fields and fireplace editor. -->
                 <Border x:Name="QuoteWorkspacePane" Margin="0">
                     <Border.Style>
                         <Style TargetType="Border" BasedOn="{StaticResource GlassCard}">
@@ -419,9 +453,13 @@
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
 
-                            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="16,10">
+                            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="16,8">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="{Binding UndoQuoteLabel}" Command="{Binding UndoQuoteCommand}"
+                                                x:Name="UndoQuoteButton" Margin="0,0,10,0" Height="30" MinHeight="30"
+                                                Padding="9,3" ToolTip="Undo the last quote action (Ctrl+Z outside text fields)"
+                                                Visibility="{Binding CanUndoQuote, Converter={StaticResource VisibleWhenTrue}}" />
                                         <Button x:Name="RecallLastQuoteButton"
                                                 Style="{StaticResource QuietButton}"
                                                 Click="RecallLastQuoteButton_Click"
@@ -446,53 +484,79 @@
                                         </Button>
                                         <Button Content="Clear quote" Command="{Binding ClearCommand}" Style="{StaticResource QuietButton}"
                                                 Padding="9,4" Margin="0,0,12,0" ToolTip="Clear this entire quote and start over" />
-                                        <ToggleButton x:Name="SideBySideToggle" IsChecked="{Binding IsRequestSideBySide, Mode=TwoWay}"
-                                                      Height="32" MinHeight="32" Padding="11,4" Margin="0,0,6,0"
-                                                      ToolTip="Switch between the compact request bar and the full request beside the fireplace selector">
-                                            <ToggleButton.Style>
-                                                <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
-                                                    <Setter Property="Content" Value="Side by side" />
-                                                    <Style.Triggers>
-                                                        <Trigger Property="IsChecked" Value="True"><Setter Property="Content" Value="Compact view" /></Trigger>
-                                                        <DataTrigger Binding="{Binding IsRequestCollapsed}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ToggleButton.Style>
-                                        </ToggleButton>
-                                        <ToggleButton x:Name="RequestToggle" IsChecked="{Binding IsRequestCollapsed, Mode=TwoWay}"
-                                                      Height="32" MinHeight="32" Padding="11,4" ToolTip="Show or hide the request without changing the quote">
-                                            <ToggleButton.Style>
-                                                <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
-                                                    <Setter Property="Content" Value="Hide request" />
-                                                    <Style.Triggers>
-                                                        <Trigger Property="IsChecked" Value="True"><Setter Property="Content" Value="Show request" /></Trigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ToggleButton.Style>
-                                        </ToggleButton>
+                                    <Button Style="{StaticResource HelpButton}" AutomationProperties.Name="Help with quote entry"
+                                            ToolTip="Manual lets you choose a fireplace. Auto fills a quote from pasted text. Compare keeps both visible.&#10;Blue dots mark imported fields. Green marks the next field.&#10;Ctrl+R Request    Ctrl+M Model    F6 Next field&#10;Ctrl+Enter Apply request    Ctrl+Shift+P Preview&#10;Ctrl+Z Undo quote action outside text fields" />
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="Quote builder" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        <Button Style="{StaticResource HelpButton}" Margin="9,0,0,0" AutomationProperties.Name="Help with customer request"
-                                                ToolTip="Paste into a blank quote or select a style. Blue dots mark imported values. Green marks the next field.&#10;Ctrl+R  Request    Ctrl+M  Model    F6  Next field&#10;Ctrl+Enter  Apply request    Ctrl+Shift+P  Preview&#10;Ctrl+Z  Undo quote action outside text fields" />
-                                        <Button Content="{Binding UndoQuoteLabel}" Command="{Binding UndoQuoteCommand}"
-                                                x:Name="UndoQuoteButton" Margin="12,0,0,0" Height="30" MinHeight="30"
-                                                Padding="9,3" ToolTip="Undo the last quote action (Ctrl+Z outside text fields)"
-                                                Visibility="{Binding CanUndoQuote, Converter={StaticResource VisibleWhenTrue}}" />
+                                        <Border CornerRadius="10" Background="{DynamicResource SurfaceSubtleBrush}" Padding="3"
+                                                BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton x:Name="ManualTab" Content="Manual" Style="{StaticResource BuilderTab}"
+                                                             IsChecked="{Binding IsRequestCollapsed, Mode=OneWay}" Click="ManualTab_Click"
+                                                             Tag="M1,4 H5 M9,4 H15 M1,12 H8 M12,12 H15 M5,4 A2,2 0 1 1 9,4 A2,2 0 1 1 5,4 M8,12 A2,2 0 1 1 12,12 A2,2 0 1 1 8,12"
+                                                             AutomationProperties.Name="Manual" ToolTip="Choose a fireplace style, size and glass height (Ctrl+M)" />
+                                                <RadioButton x:Name="AutoTab" Content="Auto" Style="{StaticResource BuilderTab}"
+                                                             IsChecked="{Binding IsAutoView, Mode=OneWay}" Click="AutoTab_Click"
+                                                             Tag="M6,3 L7.5,7 L11,8.5 L7.5,10 L6,14 L4.5,10 L1,8.5 L4.5,7 Z M12,1 V5 M10,3 H14 M13,11 V15 M11,13 H15"
+                                                             AutomationProperties.Name="Auto" ToolTip="Paste a customer request to fill the quote (Ctrl+R)" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Button x:Name="CompareButton" Click="CompareButton_Click" Margin="10,0,0,0" Height="34"
+                                                Padding="10,4" AutomationProperties.Name="Compare request and selector"
+                                                ToolTip="See the request and the selector together">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                                    <Setter Property="Content" Value="Compare  ⌄" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding BuilderView}" Value="SideBySide">
+                                                            <Setter Property="Content" Value="Side by side  ⌄" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding BuilderView}" Value="Compact">
+                                                            <Setter Property="Content" Value="Stacked  ⌄" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource FlareAccentBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <Button.ContextMenu>
+                                                <ContextMenu Placement="Bottom">
+                                                    <MenuItem x:Name="SideBySideItem" Header="Side by side" Click="SideBySideItem_Click" />
+                                                    <MenuItem x:Name="StackedItem" Header="Request above selector" Click="StackedItem_Click" />
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
+                                        </Button>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
 
-                            <DockPanel Grid.Row="1">
+                            <Grid Grid.Row="1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
                                 <DockPanel x:Name="RequestPane">
                                     <DockPanel.Style>
                                         <Style TargetType="DockPanel">
-                                            <Setter Property="DockPanel.Dock" Value="Top" />
+                                            <Setter Property="Grid.Column" Value="1" />
                                             <Setter Property="Margin" Value="16,14,16,0" />
                                             <Setter Property="MaxHeight" Value="124" />
                                             <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsAutoView}" Value="True">
+                                                    <Setter Property="Grid.Row" Value="2" />
+                                                    <Setter Property="MaxHeight" Value="Infinity" />
+                                                    <Setter Property="Margin" Value="16,12,16,4" />
+                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsRequestSideBySide}" Value="True">
-                                                    <Setter Property="DockPanel.Dock" Value="Left" />
+                                                    <Setter Property="Grid.Column" Value="0" />
+                                                    <Setter Property="Grid.Row" Value="1" />
+                                                    <Setter Property="Grid.RowSpan" Value="2" />
                                                     <Setter Property="Width" Value="300" />
                                                     <Setter Property="MaxHeight" Value="Infinity" />
                                                     <Setter Property="Margin" Value="16,14,0,14" />
@@ -510,6 +574,10 @@
                                                 <Setter Property="Margin" Value="10,0,0,0" />
                                                 <Setter Property="VerticalAlignment" Value="Top" />
                                                 <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsAutoView}" Value="True">
+                                                    <Setter Property="DockPanel.Dock" Value="Top" />
+                                                    <Setter Property="Margin" Value="0,0,0,10" />
+                                                </DataTrigger>
                                                     <DataTrigger Binding="{Binding IsRequestSideBySide}" Value="True">
                                                         <Setter Property="DockPanel.Dock" Value="Bottom" />
                                                         <Setter Property="Margin" Value="0,10,0,0" />
@@ -517,6 +585,11 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </Grid.Style>
+                                        <StackPanel Margin="0,0,156,0" VerticalAlignment="Center" Visibility="{Binding IsAutoView, Converter={StaticResource VisibleWhenTrue}}">
+                                            <TextBlock Text="Quote request" FontSize="14" FontWeight="SemiBold" />
+                                            <TextBlock Text="New quotes fill automatically. For an existing quote, select Auto-fill to apply changes."
+                                                       Style="{StaticResource MutedText}" FontSize="12" Margin="0,3,10,0" TextWrapping="Wrap" />
+                                        </StackPanel>
                                         <Button x:Name="PasteRequestButton" Click="PasteRequestButton_Click" ContentTemplate="{x:Null}"
                                                 Height="40" MinWidth="145" AutomationProperties.Name="Paste request"
                                                 ToolTip="Paste clipboard text into the request box. Existing quote details stay in place until you choose Auto-fill.">
@@ -524,6 +597,7 @@
                                                 <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
                                                     <Setter Property="Visibility" Value="Collapsed" />
                                                     <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsAutoView}" Value="True"><Setter Property="HorizontalAlignment" Value="Right" /></DataTrigger>
                                                         <DataTrigger Binding="{Binding RawRequest}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -542,6 +616,7 @@
                                                 <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
                                                     <Setter Property="Content" Value="Auto-fill" />
                                                     <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsAutoView}" Value="True"><Setter Property="HorizontalAlignment" Value="Right" /></DataTrigger>
                                                         <DataTrigger Binding="{Binding RawRequest}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                                                         <DataTrigger Binding="{Binding AutoFillCommand.IsRunning}" Value="True"><Setter Property="Content" Value="Reading..." /></DataTrigger>
                                                     </Style.Triggers>
@@ -581,12 +656,12 @@
                                                     BorderBrush="{DynamicResource ControlBorderBrush}" Background="{DynamicResource SurfaceRaisedBrush}">
                                                 <TextBlock Text="Ctrl + V" FontSize="11" Style="{StaticResource MutedText}" />
                                             </Border>
-                                            <TextBlock Text="Paste a request here to auto-fill a new quote" TextWrapping="Wrap" VerticalAlignment="Center"
+                                            <TextBlock Text="Paste a customer email or quote request here" TextWrapping="Wrap" VerticalAlignment="Center"
                                                        Style="{StaticResource MutedText}" />
                                         </DockPanel>
                                     </Grid>
                                 </DockPanel>
-                                <Button DockPanel.Dock="Top" x:Name="ImportReviewButton" Click="RequestNotice_Click"
+                                <Button Grid.Row="1" Grid.Column="1" x:Name="ImportReviewButton" Click="RequestNotice_Click"
                                         HorizontalContentAlignment="Left" Margin="16,6,16,0" Padding="6,3" MinHeight="24"
                                         AutomationProperties.Name="{Binding ImportNotice}" ToolTip="{Binding ImportNotice}">
                                     <Button.Style>
@@ -599,26 +674,51 @@
                                     <TextBlock Text="{Binding ImportNotice}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="58" Foreground="{DynamicResource WarningBrush}"
                                                FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
                                 </Button>
-                                <ScrollViewer x:Name="BuilderScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16,12,10,12">
-                                <StackPanel>
+                                <ScrollViewer x:Name="BuilderScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16,12,10,12">
+                                    <ScrollViewer.Style>
+                                        <Style TargetType="ScrollViewer">
+                                            <Setter Property="Grid.Row" Value="2" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsAutoView}" Value="True"><Setter Property="Grid.Row" Value="3" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ScrollViewer.Style>
+                                    <StackPanel>
                                         <StackPanel.Resources>
                                             <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                                                 <Setter Property="Padding" Value="7,4" />
                                                 <Setter Property="VerticalContentAlignment" Value="Center" />
                                             </Style>
                                         </StackPanel.Resources>
-                                    <Border>
+                                    <TextBlock Text="Project and customer" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,7" />
+                                    <Grid x:Name="ProjectFields" Margin="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="8" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Grid.Column="0"><ContentControl Style="{StaticResource QuoteField}" Content="Project" Tag="ProjectName" /><TextBox x:Name="ProjectBox" Text="{Binding ProjectName}" AutomationProperties.Name="Project name" /></StackPanel>
+                                        <StackPanel Grid.Column="2"><ContentControl Style="{StaticResource QuoteField}" Content="Customer" Tag="ClientName" /><TextBox Text="{Binding ClientName}" AutomationProperties.Name="Customer name" /></StackPanel>
+                                        <StackPanel Grid.Column="4"><ContentControl Style="{StaticResource QuoteField}" Content="Email" Tag="Email" /><TextBox x:Name="CustomerEmailBox" Text="{Binding Email}" AutomationProperties.Name="Customer email" /></StackPanel>
+                                        <StackPanel Grid.Row="2" Grid.Column="0"><ContentControl Style="{StaticResource QuoteField}" Content="Phone" Tag="Phone" /><TextBox Text="{Binding Phone}" AutomationProperties.Name="Customer phone" /></StackPanel>
+                                        <StackPanel Grid.Row="2" Grid.Column="2"><ContentControl Style="{StaticResource QuoteField}" Content="Project address" Tag="Postal" /><TextBox Text="{Binding Postal}" AutomationProperties.Name="Project address" /></StackPanel>
+                                        <StackPanel Grid.Row="2" Grid.Column="4"><ContentControl Style="{StaticResource QuoteField}" Content="Install target" Tag="InstallDate" /><TextBox Text="{Binding InstallDate}" AutomationProperties.Name="Installation target date" /></StackPanel>
+                                    </Grid>
+                                    <Border x:Name="FireplaceEditor" Visibility="{Binding ShowSelector, Converter={StaticResource VisibleWhenTrue}}"
+                                            BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,10,0,0">
                                         <StackPanel>
-                                            <Grid Margin="0,0,0,10">
+                                            <Grid Margin="0,0,0,7">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="Auto" />
-                                                    <RowDefinition Height="4" />
-                                                    <RowDefinition Height="Auto" />
-                                                </Grid.RowDefinitions>
                                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Fireplace" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                                                     <Button x:Name="FavoritesButton" Content="Favorites" Style="{StaticResource QuietButton}"
@@ -643,9 +743,9 @@
                                                     <Button x:Name="AddFireplaceButton" Padding="9,5" Content="{Binding AddFireplaceButtonText}" Command="{Binding AddFireplaceCommand}" Style="{StaticResource PrimaryButton}" Height="32" AutomationProperties.Name="Add or save current fireplace" ToolTip="Add the current fireplace to the quote, or save changes to the selected fireplace." />
                                                 </StackPanel>
                                             </Grid>
-                                            <Border Background="{DynamicResource SurfaceSubtleBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="13,10,13,6">
+                                            <Border Background="{DynamicResource SurfaceSubtleBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="13,8,13,5">
                                                 <StackPanel>
-                                                    <StackPanel Visibility="{Binding IsStylePickerOpen, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,10">
+                                                    <StackPanel Visibility="{Binding IsStylePickerOpen, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
                                                         <ListBox x:Name="FamilyTabs" ItemsSource="{Binding StyleGroups}" SelectedItem="{Binding SelectedStyleGroup, Mode=TwoWay}"
                                                                  BorderThickness="0" Background="Transparent" Padding="0" Margin="-3,0,0,6"
                                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
@@ -723,7 +823,7 @@
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
                                                     </StackPanel>
-                                                    <Grid Margin="0,0,0,12">
+                                                    <Grid Margin="0,0,0,8">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto" />
                                                             <ColumnDefinition Width="*" />
@@ -822,7 +922,7 @@
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
                                                     </DockPanel>
-                                                    <Grid Margin="0,4,0,0">
+                                                    <Grid Margin="0,0,0,0">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="1.2*" /><ColumnDefinition Width="12" />
                                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="12" />
@@ -847,7 +947,7 @@
                                                             <TextBlock Text="{Binding DiscountValidationMessage}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
                                                         </Button>
 
-                                                    <Grid Margin="0,12,0,0">
+                                                    <Grid Margin="0,8,0,0">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="1.15*" /><ColumnDefinition Width="12" />
                                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="12" />
@@ -964,7 +1064,7 @@
                                                         </StackPanel>
                                                     </Grid>
 
-                                                    <Grid Margin="0,12,0,0">
+                                                    <Grid Margin="0,8,0,0">
                                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                                         <StackPanel Grid.Column="0">
                                                             <TextBlock Text="Additional classic media" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
@@ -1104,37 +1204,16 @@
                                                     </WrapPanel>
                                                 </StackPanel>
                                             </Border>
+                                            <StackPanel Visibility="{Binding ShowDiscountTerms, Converter={StaticResource VisibleWhenTrue}}" Margin="0,16,0,0">
+                                                <TextBlock Text="Discount terms (optional)" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                                <TextBox x:Name="DiscountTermsBox" Text="{Binding DiscountTerms, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="60" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" AutomationProperties.Name="Quote discount terms" AutomationProperties.HelpText="Optional quote terms printed with each discounted fireplace in the PDF." ToolTip="Terms for the entire quote, printed with each discounted fireplace." />
+                                                <TextBlock Text="Printed with each discounted fireplace on the quote." Style="{StaticResource MutedText}" FontSize="10.5" Margin="0,4,0,0" />
+                                            </StackPanel>
                                         </StackPanel>
                                     </Border>
-                                    <TextBlock Text="Project and customer" FontSize="14" FontWeight="SemiBold" Margin="0,15,0,10" />
-                                    <Grid Margin="0,0,0,2">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="12" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="12" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="12" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-                                        <StackPanel Grid.Column="0"><ContentControl Style="{StaticResource QuoteField}" Content="Project" Tag="ProjectName" /><TextBox x:Name="ProjectBox" Text="{Binding ProjectName}" AutomationProperties.Name="Project name" /></StackPanel>
-                                        <StackPanel Grid.Column="2"><ContentControl Style="{StaticResource QuoteField}" Content="Customer" Tag="ClientName" /><TextBox Text="{Binding ClientName}" AutomationProperties.Name="Customer name" /></StackPanel>
-                                        <StackPanel Grid.Column="4"><ContentControl Style="{StaticResource QuoteField}" Content="Email" Tag="Email" /><TextBox x:Name="CustomerEmailBox" Text="{Binding Email}" AutomationProperties.Name="Customer email" /></StackPanel>
-                                        <StackPanel Grid.Row="2" Grid.Column="0"><ContentControl Style="{StaticResource QuoteField}" Content="Phone" Tag="Phone" /><TextBox Text="{Binding Phone}" AutomationProperties.Name="Customer phone" /></StackPanel>
-                                        <StackPanel Grid.Row="2" Grid.Column="2"><ContentControl Style="{StaticResource QuoteField}" Content="Project address" Tag="Postal" /><TextBox Text="{Binding Postal}" AutomationProperties.Name="Project address" /></StackPanel>
-                                        <StackPanel Grid.Row="2" Grid.Column="4"><ContentControl Style="{StaticResource QuoteField}" Content="Install target" Tag="InstallDate" /><TextBox Text="{Binding InstallDate}" AutomationProperties.Name="Installation target date" /></StackPanel>
-                                    </Grid>
-                                    <StackPanel Visibility="{Binding ShowDiscountTerms, Converter={StaticResource VisibleWhenTrue}}" Margin="0,16,0,0">
-                                        <TextBlock Text="Discount terms (optional)" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5" />
-                                        <TextBox x:Name="DiscountTermsBox" Text="{Binding DiscountTerms, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="60" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" AutomationProperties.Name="Quote discount terms" AutomationProperties.HelpText="Optional quote terms printed with each discounted fireplace in the PDF." ToolTip="Terms for the entire quote, printed with each discounted fireplace." />
-                                        <TextBlock Text="Printed with each discounted fireplace on the quote." Style="{StaticResource MutedText}" FontSize="10.5" Margin="0,4,0,0" />
-                                    </StackPanel>
                                 </StackPanel>
                                 </ScrollViewer>
-                            </DockPanel>
+                            </Grid>
                         </Grid>
 
 <Grid>

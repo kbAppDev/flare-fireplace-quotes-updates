@@ -103,6 +103,8 @@ public sealed partial class MainViewModel
             if (state is not null && state.Version == 1)
             {
                 var missingPhotos = RestoreUnfinishedQuoteState(state);
+                if (IsQuoteEmpty && !string.IsNullOrWhiteSpace(RawRequest))
+                    BuilderView = QuoteBuilderView.Request;
                 AutosaveStatus = "Recovered";
                 StatusMessage = missingPhotos == 0
                                     ? "Recovered your unfinished quote. Review it before generating the PDF."

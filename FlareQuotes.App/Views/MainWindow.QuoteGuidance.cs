@@ -24,6 +24,29 @@ public sealed class QuoteFieldMarker : IMultiValueConverter
 
 public partial class MainWindow
 {
+    private void ManualTab_Click(object sender, RoutedEventArgs e) => SwitchBuilderView(QuoteBuilderView.Selector);
+    private void AutoTab_Click(object sender, RoutedEventArgs e) => SwitchBuilderView(QuoteBuilderView.Request);
+    private void SideBySideItem_Click(object sender, RoutedEventArgs e) => SwitchBuilderView(QuoteBuilderView.SideBySide);
+    private void StackedItem_Click(object sender, RoutedEventArgs e) => SwitchBuilderView(QuoteBuilderView.Compact);
+
+    private void CompareButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = CompareButton.ContextMenu;
+        menu.PlacementTarget = CompareButton;
+        menu.IsOpen = true;
+    }
+
+    private void SwitchBuilderView(QuoteBuilderView view)
+    {
+        if (DataContext is not MainViewModel { CanEditQuote: true } vm)
+            return;
+        vm.BuilderView = view;
+        BuilderScroll.ScrollToHome();
+        QuoteWorkspacePane.UpdateLayout();
+        if (vm.IsAutoView)
+            RequestTextBox.Focus();
+    }
+
     private void QuoteWindow_KeyDown(object sender, KeyEventArgs e)
     {
         if (DataContext is not MainViewModel { CanEditQuote: true, WorkflowStage: QuoteWorkflowStage.Review } vm ||
@@ -31,6 +54,13 @@ public partial class MainWindow
             return;
         switch (Keyboard.Modifiers, e.Key)
         {
+            case (ModifierKeys.Control, Key.V) when Keyboard.FocusedElement is not TextBoxBase &&
+                                                   vm.IsQuoteEmpty && vm.RawRequest.Length == 0:
+                // Preserve immediate paste on startup without taking Ctrl+V from editable fields.
+                FocusQuoteField(vm, nameof(vm.RawRequest));
+                if (RequestTextBox.IsKeyboardFocused)
+                    RequestTextBox.Paste();
+                break;
             case (ModifierKeys.Control, Key.R):
                 FocusQuoteField(vm, nameof(vm.RawRequest));
                 break;
@@ -107,7 +137,9 @@ public partial class MainWindow
             return;
         if (field == nameof(vm.RawRequest))
             vm.IsRequestCollapsed = false;
-        BuilderScroll.UpdateLayout();
+        else if (vm.IsAutoView && field is not (nameof(vm.Email) or nameof(vm.ProjectName)))
+            vm.BuilderView = QuoteBuilderView.Selector;
+        QuoteWorkspacePane.UpdateLayout();
         FrameworkElement target = field switch
         {
             nameof(vm.RawRequest) => RequestTextBox,
